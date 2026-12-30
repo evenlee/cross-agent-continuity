@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { install as installPackage } from './installer.js';
 
 const VERSION = '0.1.0';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,7 +17,7 @@ const sub = args[0];
 const value = (flag, fallback = '') => { const i = args.indexOf(flag); return i >= 0 ? (args[i + 1] ?? fallback) : fallback; };
 const has = flag => args.includes(flag);
 const now = () => new Date().toISOString();
-const stamp = () => now().replace(/[-:]/g, '').replace(/\.\d{3}/, '').replace('T', '-').replace('Z', 'Z');
+const stamp = () => `${now().replace(/[-:]/g, '').replace(/\.(\d{3})Z$/, '-$1Z').replace('T', '-')}-${crypto.randomBytes(3).toString('hex')}`;
 const quote = s => `"${String(s).replaceAll('"', '\\"')}"`;
 
 async function exists(p) { try { await fs.access(p); return true; } catch { return false; } }
@@ -44,44 +45,55 @@ async function detectAgents() {
   return found;
 }
 
-async function install() {
-  await ensureDir(GLOBAL);
-  await ensureDir(path.join(GLOBAL, 'local'));
+
+async function installCommand() {
   const detected = await detectAgents();
-  const requested = value('--agent', 'all');
-  const selected = requested === 'all' ? detected : detected.filter(x => requested.split(',').includes(x.id));
-  const manifest = { version: VERSION, installedAt: now(), platform: platform(), agents: selected.map(x => x.id), scope: value('--scope', 'user') };
-  await fs.writeFile(path.join(GLOBAL, 'install.json'), JSON.stringify(manifest, null, 2));
-  for (const a of selected) await installAgentFiles(a.id);
+
+  const result = await installPackage({
+    agent: value('--agent', 'all'),
+    scope: value('--scope', 'user'),
+    sourceDir: ROOT,
+    homeDir: HOME
+  });
+
+  const labels = {
+    'claude-code': 'Claude Code',
+    'github-copilot': 'GitHub Copilot'
+  };
+
+  const pathEntries = (process.env.PATH || '')
+    .split(path.delimiter)
+    .filter(Boolean)
+    .map(entry => path.resolve(entry));
+
+  const binDirInPath = pathEntries.includes(path.resolve(result.binDir));
+
   console.log(`Cross-Agent Continuity ${VERSION} installed at ${GLOBAL}`);
-  console.log(`Detected agents: ${detected.map(x => x.label).join(', ') || 'none'}`);
-  console.log(`Configured agents: ${selected.map(x => x.label).join(', ') || 'none'}`);
-  if (!detected.length) console.log('No supported agent configuration was detected. You can rerun: cac install --agent all');
+  console.log(`Installed integrations: ${result.agents.map(id => labels[id] || id).join(', ')}`);
+  console.log(`Detected before installation: ${detected.map(agent => agent.label).join(', ') || 'none'}`);
+
+  console.log('');
+  console.log('Command launchers:');
+
+  for (const launcher of result.launchers) {
+    console.log(`  ${launcher}`);
+  }
+
+  console.log('');
+
+  if (binDirInPath) {
+    console.log(`PATH status: OK (${result.binDir} is already in PATH)`);
+  } else {
+    console.log(`PATH status: ${result.binDir} is not in PATH.`);
+    console.log('To enable the commands in zsh, run:');
+    console.log('  echo \'export PATH="$HOME/.local/bin:$PATH"\' >> ~/.zshrc');
+    console.log('  source ~/.zshrc');
+  }
+
+  console.log('');
+  console.log('You can then use: cac help');
 }
 
-async function installAgentFiles(agent) {
-  if (agent === 'claude-code') {
-    const skillDir = path.join(HOME, '.claude', 'skills', 'continuity');
-    await writeIfMissing(path.join(skillDir, 'SKILL.md'), await fs.readFile(path.join(ROOT, 'templates/claude-code/SKILL.md'), 'utf8'));
-    const settingsPath = path.join(HOME, '.claude', 'settings.json');
-    let settings = {};
-    if (await exists(settingsPath)) { try { settings = JSON.parse(await fs.readFile(settingsPath, 'utf8')); } catch { console.warn(`Skipping Claude hooks: invalid JSON in ${settingsPath}`); return; } }
-    settings.hooks ??= {};
-    const hook = { matcher: '', hooks: [{ type: 'command', command: `node ${quote(path.join(GLOBAL, 'snapshot-hook.js'))}` }] };
-    for (const event of ['Stop', 'StopFailure']) {
-      settings.hooks[event] ??= [];
-      if (!settings.hooks[event].some(x => JSON.stringify(x).includes('snapshot-hook.js'))) settings.hooks[event].push(hook);
-    }
-    await ensureDir(path.dirname(settingsPath));
-    await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2));
-  }
-  if (agent === 'github-copilot') {
-    const dir = path.join(HOME, '.config', 'github-copilot');
-    await ensureDir(dir);
-    await writeIfMissing(path.join(dir, 'continuity-instructions.md'), await fs.readFile(path.join(ROOT, 'templates/github-copilot/continuity-instructions.md'), 'utf8'));
-  }
-  await fs.copyFile(path.join(ROOT, 'src/snapshot-hook.js'), path.join(GLOBAL, 'snapshot-hook.js'));
-}
 
 async function init() {
   const root = projectRoot();
@@ -89,7 +101,7 @@ async function init() {
   await ensureDir(path.join(dir, 'checkpoints'));
   await ensureDir(localProjectDir(root));
   const project = `# Project Memory\n\n> Stable facts about this project. Keep this concise and update when architecture or constraints change.\n\n## Goal\n[Describe the project goal]\n\n## Architecture\n[Key components and data flow]\n\n## Technology\n[Languages, frameworks, runtimes]\n\n## Constraints\n[Important rules, compatibility requirements, and things agents must not change]\n\n## Decisions\n[Record durable technical decisions]\n`;
-  const state = `# Current Work State\n\nUpdated: ${now()}\n\n## Current objective\nNot set. Run \`cac save --summary \\\"...\\\"\` to record progress.\n\n## Completed\n- [Nothing recorded yet]\n\n## In progress\n- [Not set]\n\n## Blockers / risks\n- [None recorded]\n\n## Next actions\n1. [Define the next action]\n\n## Agent instructions\nRead PROJECT.md, then this file, then the latest checkpoint. Inspect only files relevant to the next action; do not rescan the entire repository unless necessary.\n`;
+  const state = `# Current Work State\n\nUpdated: ${now()}\n\n## Current objective\nNot set. Run \`cac save --summary \\\"...\\\"\` to record progress.\n\n## Completed\n- [Nothing recorded yet]\n\n## In progress\n- [Not set]\n\n## Blockers / risks\n- [None recorded]\n\n## Next actions\n1. [Define the next action]\n\n## Agent instructions\nRead PROJECT.md, this file, the latest checkpoint, and relevant Feature files under .continuity/features/. Feature State is the aggregate view; checkpoints are historical records. Inspect only files relevant to the next action.\n`;
   const config = { version: 1, storage: { semantic: 'project', technical: 'local' }, gitSync: 'manual', createdAt: now() };
   const created = [];
   if (await writeIfMissing(path.join(dir, 'PROJECT.md'), project)) created.push('PROJECT.md');
@@ -147,6 +159,17 @@ async function resume() {
   const cp = await latestCheckpoint(root);
   if (cp) console.log(`\n===== LATEST CHECKPOINT: ${cp.name} =====\n${cp.content}`);
   else console.log('\nNo semantic checkpoint found yet.');
+  const featuresPath = featureDir(root);
+  if (await exists(featuresPath)) {
+    const featureFiles = (await fs.readdir(featuresPath)).filter(x => /^[a-z0-9][a-z0-9._-]{0,63}\.json$/i.test(x)).sort();
+    console.log(`\n===== FEATURES (${featureFiles.length}) =====`);
+    for (const file of featureFiles) {
+      try {
+        const f = JSON.parse(await fs.readFile(path.join(featuresPath, file), 'utf8'));
+        console.log(`${f.id}\t${f.status}\t${f.owner}\t${f.title}`);
+      } catch { console.log(`${file}\t[invalid JSON]`); }
+    }
+  }
   const snaps = await listSnapshots(root);
   if (snaps.length) console.log(`\nLocal technical snapshots available: ${snaps.length}. Latest: ${snaps[0].id}`);
 }
@@ -174,6 +197,9 @@ async function status() {
   if (await exists(dir)) {
     const cp = await latestCheckpoint(root); console.log(`Latest semantic checkpoint: ${cp?.name || 'none'}`);
     const snaps = await listSnapshots(root); console.log(`Local technical snapshots: ${snaps.length}`);
+    const fd = featureDir(root);
+    const features = await exists(fd) ? (await fs.readdir(fd)).filter(x => /^[a-z0-9][a-z0-9._-]{0,63}\.json$/i.test(x)).length : 0;
+    console.log(`Feature records: ${features}`);
   }
   const g = runGit(root, ['status', '--short', '--branch']); console.log(`\nGit status:\n${g.ok ? g.stdout : g.stderr || 'Git unavailable'}`);
 }
@@ -205,6 +231,161 @@ async function sync() {
   }
   console.error('Usage: cac sync [status|commit|pull|push]'); process.exitCode = 1;
 }
+
+const FEATURE_STATUSES = new Set(['planned', 'active', 'blocked', 'completed', 'cancelled']);
+const TASK_STATUSES = new Set(['todo', 'in_progress', 'blocked', 'done']);
+function requiredFlag(flag) {
+  const result = value(flag).trim();
+  if (!result) throw new Error(`Missing required ${flag}.`);
+  return result;
+}
+function validateId(id, label = 'ID') {
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id)) throw new Error(`${label} must be 1-64 characters and contain only letters, numbers, ".", "_" or "-".`);
+  return id;
+}
+function featureDir(root = projectRoot()) { return path.join(root, '.continuity', 'features'); }
+async function readFeature(id, root = projectRoot()) {
+  validateId(id, 'Feature ID');
+  const file = path.join(featureDir(root), `${id}.json`);
+  if (!(await exists(file))) throw new Error(`Feature "${id}" not found. Run "cac feature list".`);
+  const f = JSON.parse(await fs.readFile(file, 'utf8'));
+  if (f.id !== id || !Array.isArray(f.tasks) || !Array.isArray(f.handoffs)) throw new Error(`Feature "${id}" has an invalid or unsupported data structure.`);
+  return f;
+}
+async function withFeatureLock(id, callback, root = projectRoot()) {
+  const dir = featureDir(root);
+  await ensureDir(dir);
+  const lock = path.join(dir, `.${id}.lock`);
+  try { await fs.mkdir(lock); }
+  catch (error) {
+    if (error.code === 'EEXIST') throw new Error(`Feature "${id}" is being updated by another process, or a lock remains at ${lock}. Verify no CAC process is active before removing it.`);
+    throw error;
+  }
+  try { return await callback(); }
+  finally { await fs.rmdir(lock).catch(() => {}); }
+}
+async function writeFeature(f, root = projectRoot()) {
+  f.updatedAt = now();
+  f.revision = (f.revision || 0) + 1;
+  const file = path.join(featureDir(root), `${f.id}.json`);
+  const temp = `${file}.tmp-${process.pid}-${crypto.randomUUID()}`;
+  try {
+    await fs.writeFile(temp, `${JSON.stringify(f, null, 2)}\n`, { flag: 'wx', mode: 0o644 });
+    await fs.rename(temp, file);
+  } catch (error) {
+    await fs.rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+async function featureCommand() {
+  try {
+    const action = sub || 'list';
+    const root = projectRoot();
+    if (action === 'create') {
+      if (!(await exists(path.join(root, '.continuity', 'STATE.md')))) throw new Error('No .continuity/ found. Run cac init first.');
+      const id = validateId(requiredFlag('--id'), 'Feature ID');
+      const title = requiredFlag('--title'), owner = requiredFlag('--owner'), goal = requiredFlag('--goal');
+      await withFeatureLock(id, async () => {
+        const file = path.join(featureDir(root), `${id}.json`);
+        if (await exists(file)) throw new Error(`Feature "${id}" already exists.`);
+        const f = { schemaVersion: 1, id, title, goal, owner, status: 'planned',
+          acceptanceCriteria: value('--acceptance').split('\n').map(x => x.trim()).filter(Boolean),
+          nextAction: value('--next'), tasks: [], handoffs: [], createdAt: now(), updatedAt: now(), revision: 1 };
+        const temp = `${file}.tmp-${process.pid}-${crypto.randomUUID()}`;
+        try {
+          await fs.writeFile(temp, `${JSON.stringify(f, null, 2)}\n`, { flag: 'wx', mode: 0o644 });
+          await fs.rename(temp, file);
+        } catch (error) {
+          await fs.rm(temp, { force: true }).catch(() => {});
+          throw error;
+        }
+        console.log(`Created feature ${id}: ${title}`);
+      }, root);
+      return;
+    }
+    if (action === 'list') {
+      const dir = featureDir(root);
+      if (!(await exists(dir))) { console.log('No features found.'); return; }
+      const files = (await fs.readdir(dir)).filter(x => /^[a-z0-9][a-z0-9._-]{0,63}\.json$/i.test(x)).sort();
+      if (!files.length) { console.log('No features found.'); return; }
+      for (const file of files) {
+        try { const f = JSON.parse(await fs.readFile(path.join(dir, file), 'utf8')); console.log(`${f.id}\t${f.status}\t${f.owner}\t${f.title}`); }
+        catch { console.log(`${file}\t[invalid JSON]`); }
+      }
+      return;
+    }
+    if (action === 'show') { console.log(JSON.stringify(await readFeature(requiredFlag('--id'), root), null, 2)); return; }
+    if (action === 'update') {
+      const id = validateId(requiredFlag('--id'), 'Feature ID');
+      await withFeatureLock(id, async () => {
+        const f = await readFeature(id, root), status = value('--status');
+        if (status) { if (!FEATURE_STATUSES.has(status)) throw new Error(`Invalid feature status. Use: ${[...FEATURE_STATUSES].join(', ')}.`); f.status = status; }
+        for (const field of ['title', 'goal', 'owner', 'next']) { const v = value(`--${field}`); if (v) f[field === 'next' ? 'nextAction' : field] = v; }
+        if (has('--acceptance')) f.acceptanceCriteria = value('--acceptance').split('\n').map(x => x.trim()).filter(Boolean);
+        await writeFeature(f, root);
+        console.log(`Updated feature ${id} (revision ${f.revision}).`);
+      }, root);
+      return;
+    }
+    throw new Error('Usage: cac feature [list|create|show|update] ...');
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+async function taskCommand() {
+  try {
+    const action = sub, featureId = validateId(requiredFlag('--feature'), 'Feature ID');
+    await withFeatureLock(featureId, async () => {
+      const f = await readFeature(featureId);
+      if (action === 'add') {
+        const id = validateId(requiredFlag('--id'), 'Task ID');
+        if (f.tasks.some(t => t.id === id)) throw new Error(`Task "${id}" already exists in feature "${featureId}".`);
+        const task = { id, title: requiredFlag('--title'), owner: requiredFlag('--owner'), status: value('--status', 'todo'),
+          nextAction: value('--next'), files: value('--files').split(',').map(x => x.trim()).filter(Boolean), createdAt: now(), updatedAt: now() };
+        if (!TASK_STATUSES.has(task.status)) throw new Error(`Invalid task status. Use: ${[...TASK_STATUSES].join(', ')}.`);
+        f.tasks.push(task); await writeFeature(f);
+        console.log(`Added task ${id} to feature ${featureId} (revision ${f.revision}).`);
+        return;
+      }
+      if (action === 'update') {
+        const id = validateId(requiredFlag('--id'), 'Task ID'), task = f.tasks.find(t => t.id === id);
+        if (!task) throw new Error(`Task "${id}" not found in feature "${featureId}".`);
+        const status = value('--status');
+        if (status) { if (!TASK_STATUSES.has(status)) throw new Error(`Invalid task status. Use: ${[...TASK_STATUSES].join(', ')}.`); task.status = status; }
+        for (const field of ['owner', 'next']) { const v = value(`--${field}`); if (v) task[field === 'next' ? 'nextAction' : field] = v; }
+        if (has('--files')) task.files = value('--files').split(',').map(x => x.trim()).filter(Boolean);
+        task.updatedAt = now(); await writeFeature(f);
+        console.log(`Updated task ${id} in feature ${featureId} (revision ${f.revision}).`);
+        return;
+      }
+      throw new Error('Usage: cac task add|update --feature ID ...');
+    });
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+async function handoffCommand() {
+  try {
+    const featureId = validateId(requiredFlag('--feature'), 'Feature ID'), to = requiredFlag('--to'), summary = requiredFlag('--summary');
+    await withFeatureLock(featureId, async () => {
+      const f = await readFeature(featureId), taskId = value('--task');
+      let task = null;
+      if (taskId) { validateId(taskId, 'Task ID'); task = f.tasks.find(t => t.id === taskId); if (!task) throw new Error(`Task "${taskId}" not found in feature "${featureId}".`); }
+      const gitBranch = runGit(projectRoot(), ['branch', '--show-current']);
+      const gitHead = runGit(projectRoot(), ['rev-parse', 'HEAD']);
+      const gitStatus = runGit(projectRoot(), ['status', '--short']);
+      const handoff = { id: `handoff-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`, taskId: task?.id || null,
+        from: task?.owner || value('--from', 'unspecified'), to, summary, completed: value('--done'),
+        nextAction: value('--next'), blockers: value('--blocker'),
+        branch: gitBranch.ok ? gitBranch.stdout || null : null,
+        head: gitHead.ok ? gitHead.stdout || null : null,
+        workingTree: gitStatus.ok ? gitStatus.stdout : 'Git unavailable', createdAt: now() };
+      f.handoffs.push(handoff);
+      if (task) { task.owner = to; if (value('--next')) task.nextAction = value('--next'); task.updatedAt = now(); }
+      await writeFeature(f);
+      console.log(`Recorded handoff ${handoff.id} for feature ${featureId}${task ? ` / task ${task.id}` : ''}.`);
+      console.log(`Target: ${to}`);
+      console.log('This records handoff context; it does not transfer working-tree files or synchronize Git.');
+    });
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+
 async function doctor() {
   console.log(`Cross-Agent Continuity ${VERSION}`);
   console.log(`Node: ${process.version} (${platform()})`);
@@ -215,15 +396,35 @@ async function doctor() {
   console.log(`Project initialized: ${await exists(path.join(projectRoot(), '.continuity', 'STATE.md')) ? 'yes' : 'no'}`);
 }
 function help() {
-  console.log(`Cross-Agent Continuity ${VERSION}\n\nCommands:\n  install [--agent all|claude-code,github-copilot] [--scope user]\n  init\n  save --summary "..." [--done "..."] [--next "..."] [--blocker "..."]\n  resume\n  recover [--id CHECKPOINT_ID]\n  status\n  sync status|commit [--message "..."]|pull|push\n  doctor\n\nStorage: semantic checkpoints in project .continuity/; technical snapshots local-only.\nGit operations are manual and never run as a side effect of save.`);
+  console.log(`Cross-Agent Continuity ${VERSION}
+
+Commands:
+  install [--agent all|claude-code,github-copilot] [--scope user]
+  init
+  save --summary "..." [--done "..."] [--next "..."] [--blocker "..."]
+  resume
+  recover [--id CHECKPOINT_ID]
+  feature list|create|show|update ...
+  task add|update ...
+  handoff --feature ID --to PERSON --summary "..." [--task ID]
+  status
+  sync status|commit [--message "..."]|pull|push
+  doctor
+
+Feature state: .continuity/features/<feature-id>.json (Git-tracked).
+Semantic checkpoints live in .continuity/; technical snapshots are local-only.
+Git operations are manual and never run as a side effect of save.`);
 }
 
 switch (command) {
-  case 'install': await install(); break;
+  case 'install': await installCommand(); break;
   case 'init': await init(); break;
   case 'save': await save(); break;
   case 'resume': await resume(); break;
   case 'recover': await recover(); break;
+  case 'feature': await featureCommand(); break;
+  case 'task': await taskCommand(); break;
+  case 'handoff': await handoffCommand(); break;
   case 'status': await status(); break;
   case 'sync': await sync(); break;
   case 'doctor': await doctor(); break;

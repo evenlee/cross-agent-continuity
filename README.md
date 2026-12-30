@@ -40,8 +40,11 @@ npx cross-agent-continuity install
 | `install [--agent all]` | Install global CLI integration and detected agent instructions |
 | `init` | Create `.continuity/` without overwriting existing files |
 | `save --summary ...` | Write semantic checkpoint + local technical snapshot |
-| `resume` | Print project memory, current state, and latest checkpoint |
-| `recover [--id ...]` | Inspect a local snapshot; v0.1 does not modify files |
+| `resume` | Print project memory, current state, latest checkpoint, and Feature summaries |
+| `recover [--id ...]` | Inspect a local snapshot; does not restore files |
+| `feature (list/create/show/update)` | Manage shared per-Feature state in `.continuity/features/` |
+| `task (add/update)` | Assign and update contributor-owned tasks within a Feature |
+| `handoff` | Record a task handoff, change its owner, and capture Git metadata |
 | `status` | Show continuity and Git status |
 | `sync status` | Inspect pending Git changes |
 | `sync commit` | Stage only `.continuity/` and commit it, refusing unrelated staged files |
@@ -58,8 +61,10 @@ Project (Git-tracked):
 ├── PROJECT.md
 ├── STATE.md
 ├── config.json
-└── checkpoints/
-    └── <timestamp>.md
+├── checkpoints/
+│   └── <timestamp>.md
+└── features/
+    └── <feature-id>.json
 ```
 
 Machine-local (not committed):
@@ -79,7 +84,27 @@ The local project key is a SHA-256 hash of the absolute project path. This means
 - Claude Code hooks write best-effort deterministic metadata only. They do not summarize conversation content or guarantee capture on crashes/forced termination.
 - Copilot integration is an instruction file; exact automatic discovery/installation behavior varies by Copilot surface and is not guaranteed yet.
 - `recover` is intentionally read-only. It does not restore code, reset Git, or reconstruct lost conversation history.
+- Feature/task/handoff state is a local-first collaboration protocol, not a hosted real-time coordinator. Same-machine updates to one Feature are serialized with a filesystem lock; different machines can still produce Git conflicts.
+- Handoff records ownership and Git metadata but does not transfer files, uncommitted changes, or sessions. Contributors must transfer/sync code separately.
+- Feature completion is not inferred automatically from task statuses; the Feature Owner must verify acceptance criteria and update the Feature status explicitly.
 - Windows/macOS path behavior needs CI coverage before calling the installer production-ready.
+
+## Feature collaboration
+
+Create a Feature with a stable ID and explicit owner:
+
+```bash
+cac feature create --id checkout-v2 --title "Checkout v2" --owner "Feature Owner" --goal "Deliver the new checkout flow" --acceptance $'Payment succeeds\nReceipt is generated' --next "Review current checkout API"
+cac task add --feature checkout-v2 --id api --title "Implement checkout API" --owner "Agent A" --files "src/api/checkout.js,tests/checkout.test.js"
+cac task add --feature checkout-v2 --id ui --title "Implement checkout UI" --owner "Agent B" --files "src/ui/checkout.js"
+cac feature show --id checkout-v2
+cac task update --feature checkout-v2 --id api --status in_progress --next "Add idempotency tests"
+cac handoff --feature checkout-v2 --task api --to "Claude Code / Session 2" --summary "API implementation is ready for review" --done "Endpoint and validation added" --next "Run integration tests"
+```
+
+Feature status values: `planned`, `active`, `blocked`, `completed`, `cancelled`. Task status values: `todo`, `in_progress`, `blocked`, `done`. Acceptance criteria are stored as newline-separated items. Feature files are Git-tracked; coordinate task/file ownership and review Git conflicts when contributors work on different machines.
+
+The JSON contracts are in `protocol/feature-schema.json` and `protocol/project-config-schema.json`. `protocol/state-schema.json` is retained as a backward-compatible copy of the original project-config schema.
 
 ## Safety model
 
