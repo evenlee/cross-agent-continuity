@@ -128,3 +128,37 @@ test('rapid successive saves create distinct semantic and local snapshots', asyn
     await env.cleanup();
   }
 });
+
+test('feature context fields persist and cac save refreshes STATE with active Features', async () => {
+  const env = await runInProject([]);
+  try {
+    let r = env.run(['feature', 'create', '--id', 'search-v2', '--title', 'Search v2', '--owner', 'Agent A', '--goal', 'Improve search']);
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    r = env.run(['feature', 'update', '--id', 'search-v2', '--status', 'active', '--progress', 'Implemented indexing', '--blocker', 'Waiting for API credentials', '--decision', 'Use PostgreSQL full-text search', '--files', 'src/search.js,tests/search.test.js', '--next', 'Add ranking tests']);
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    r = env.run(['save', '--summary', 'Implementing search v2', '--done', 'Added indexing', '--next', 'Add ranking tests', '--blocker', 'Waiting for API credentials', '--feature', 'search-v2']);
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    const feature = JSON.parse(await fs.readFile(path.join(env.cwd, '.continuity', 'features', 'search-v2.json'), 'utf8'));
+    assert.equal(feature.progress, 'Implemented indexing');
+    assert.equal(feature.blockers, 'Waiting for API credentials');
+    assert.deepEqual(feature.decisions, ['Use PostgreSQL full-text search']);
+    assert.deepEqual(feature.changedFiles, ['src/search.js', 'tests/search.test.js']);
+    const state = await fs.readFile(path.join(env.cwd, '.continuity', 'STATE.md'), 'utf8');
+    assert.match(state, /## Open Features/);
+    assert.match(state, /search-v2 — Search v2/);
+    assert.match(state, /Progress: Implemented indexing/);
+    const checkpointDir = path.join(env.cwd, '.continuity', 'checkpoints');
+    const cp = await fs.readFile(path.join(checkpointDir, (await fs.readdir(checkpointDir))[0]), 'utf8');
+    assert.match(cp, /## Feature\n`search-v2`/);
+  } finally { await env.cleanup(); }
+});
+
+test('cac save rejects an unknown associated Feature', async () => {
+  const env = await runInProject([]);
+  try {
+    const r = env.run(['save', '--summary', 'Work', '--feature', 'missing-feature']);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Feature "missing-feature" not found/);
+  } finally { await env.cleanup(); }
+});
+

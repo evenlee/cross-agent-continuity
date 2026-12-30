@@ -15,7 +15,7 @@ test('help prints supported commands', () => {
 });
 test('version is available', () => {
   const r = spawnSync(process.execPath, [cli, '--version'], { encoding: 'utf8' });
-  assert.equal(r.stdout.trim(), '0.1.1');
+  assert.equal(r.stdout.trim(), '0.1.2');
 });
 
 test('install command deploys all integrations in an isolated home', async () => {
@@ -51,27 +51,29 @@ test('install command deploys all integrations in an isolated home', async () =>
 });
 
 
-test('init creates the structured PROJECT.md template', async () => {
+test('init skips optional PROJECT.md by default and creates STATE.md', async () => {
+  const project = await fs.mkdtemp(path.join(os.tmpdir(), 'cac-init-optional-'));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'cac-init-optional-home-'));
+  try {
+    const r = spawnSync(process.execPath, [cli, 'init'], { cwd: project, encoding: 'utf8', env: { ...process.env, HOME: home } });
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    await fs.access(path.join(project, '.continuity', 'STATE.md'));
+    await assert.rejects(fs.access(path.join(project, '.continuity', 'PROJECT.md')));
+    assert.match(r.stdout, /PROJECT.md: skipped/);
+  } finally {
+    await fs.rm(project, { recursive: true, force: true });
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test('init --project-doc creates the legacy structured PROJECT.md template', async () => {
   const project = await fs.mkdtemp(path.join(os.tmpdir(), 'cac-init-template-'));
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'cac-init-home-'));
-
   try {
-    const r = spawnSync(process.execPath, [cli, 'init'], {
-      cwd: project,
-      encoding: 'utf8',
-      env: { ...process.env, HOME: home }
-    });
-
+    const r = spawnSync(process.execPath, [cli, 'init', '--project-doc'], { cwd: project, encoding: 'utf8', env: { ...process.env, HOME: home } });
     assert.equal(r.status, 0, r.stderr || r.stdout);
     const projectMemory = await fs.readFile(path.join(project, '.continuity', 'PROJECT.md'), 'utf8');
-    for (const heading of [
-      '## 1. Project Goal',
-      '## 2. Architecture',
-      '## 3. Tech Stack',
-      '## 4. Development Rules',
-      '## 5. Important Constraints',
-      '## 6. Key Decisions'
-    ]) assert.ok(projectMemory.includes(heading), `Missing heading: ${heading}`);
+    for (const heading of ['## 1. Project Goal','## 2. Architecture','## 3. Tech Stack','## 4. Development Rules','## 5. Important Constraints','## 6. Key Decisions']) assert.ok(projectMemory.includes(heading), `Missing heading: ${heading}`);
   } finally {
     await fs.rm(project, { recursive: true, force: true });
     await fs.rm(home, { recursive: true, force: true });
@@ -89,7 +91,7 @@ test('repeated init preserves user-edited PROJECT.md', async () => {
       env: { ...process.env, HOME: home }
     });
 
-    const first = runInit();
+    const first = spawnSync(process.execPath, [cli, 'init', '--project-doc'], { cwd: project, encoding: 'utf8', env: { ...process.env, HOME: home } });
     assert.equal(first.status, 0, first.stderr || first.stdout);
     const projectPath = path.join(project, '.continuity', 'PROJECT.md');
     await fs.writeFile(projectPath, '# My custom project memory\n\nKeep this exact content.\n');
@@ -115,6 +117,8 @@ test('agent instructions require AI-generated checkpoint fields', async () => {
     assert.match(instructions, /Summary/);
     assert.match(instructions, /Blocker/);
     assert.match(instructions, /cac save --summary/);
-    assert.match(instructions, /without asking/);
+    assert.match(instructions, /should not have to compose|Do not ask the user/);
+    assert.match(instructions, /PROJECT\.md.*is optional/);
+    assert.match(instructions, /cac feature update/);
   }
 });

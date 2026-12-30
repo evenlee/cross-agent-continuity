@@ -192,6 +192,28 @@
     "revision": {
       "type": "integer",
       "minimum": 1
+    },
+    "progress": {
+      "type": "string",
+      "description": "AI-maintained concise summary of verified current progress."
+    },
+    "blockers": {
+      "type": "string",
+      "description": "Current blockers or risks; empty when none are known."
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Durable feature-level decisions."
+    },
+    "changedFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Relevant files changed for this feature."
     }
   },
   "additionalProperties": false

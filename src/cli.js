@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { install as installPackage } from './installer.js';
 
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = homedir();
 const GLOBAL = path.join(HOME, '.cross-agent-continuity');
@@ -33,7 +33,7 @@ function projectRoot() {
 }
 function projectKey(root) { return crypto.createHash('sha256').update(path.resolve(root)).digest('hex').slice(0, 20); }
 function localProjectDir(root) { return path.join(GLOBAL, 'local', projectKey(root)); }
-function parseFlags() { return { summary: value('--summary'), done: value('--done'), next: value('--next'), blocker: value('--blocker'), id: value('--id'), message: value('--message', 'chore: save continuity checkpoint') }; }
+function parseFlags() { return { summary: value('--summary'), done: value('--done'), next: value('--next'), blocker: value('--blocker'), feature: value('--feature'), id: value('--id'), message: value('--message', 'chore: save continuity checkpoint') }; }
 
 async function detectAgents() {
   const candidates = [
@@ -101,13 +101,14 @@ async function init() {
   await ensureDir(path.join(dir, 'checkpoints'));
   await ensureDir(localProjectDir(root));
   const project = `# Project Overview\n\nBriefly describe what this project does and who it is for. Keep this document focused on durable project knowledge shared by every AI agent and developer.\n\n## 1. Project Goal\n\n- **Purpose:** What problem does this project solve?\n- **Target Users:** Who will use it?\n- **Key Objectives:** What are the main goals?\n\n## 2. Architecture\n\n- **Architecture Style:** e.g. Monolith, Microservices, Serverless.\n- **Main Components:** What are the major modules or services?\n- **Data Flow:** How do the main components interact?\n- **External Integrations:** What external systems or APIs are used?\n\n## 3. Tech Stack\n\n- **Languages:**\n- **Frameworks:**\n- **Database:**\n- **Infrastructure / Hosting:**\n- **Build & Deployment Tools:**\n- **Other Key Dependencies:**\n\n## 4. Development Rules\n\n- **Coding Standards:** Naming, formatting, and code organization.\n- **Testing:** Required tests and validation before committing.\n- **Git Workflow:** Branching, commits, and pull request conventions.\n- **Code Review:** Review and approval requirements.\n- **Documentation:** Documentation expectations.\n\n## 5. Important Constraints\n\n- **Technical Constraints:** Compatibility, performance, and resource limitations.\n- **Security Requirements:** Authentication, authorization, and data protection.\n- **Business Constraints:** Important business rules.\n- **Do Not:** Operations, files, or configurations that must not be changed.\n- **Other Restrictions:** Any additional project-specific limitations.\n\n## 6. Key Decisions\n\nRecord durable technical and product decisions, including their rationale when useful.\n\n---\n\n*Keep this document concise and up to date. Do not put temporary task progress here; use STATE.md and checkpoints for changing work.*\n`;
-  const state = `# Current Work State\n\nUpdated: ${now()}\n\n## Current objective\nNot set. Run \`cac save --summary \\\"...\\\"\` to record progress.\n\n## Completed\n- [Nothing recorded yet]\n\n## In progress\n- [Not set]\n\n## Blockers / risks\n- [None recorded]\n\n## Next actions\n1. [Define the next action]\n\n## Agent instructions\nRead PROJECT.md, this file, the latest checkpoint, and relevant Feature files under .continuity/features/. Feature State is the aggregate view; checkpoints are historical records. Inspect only files relevant to the next action.\n`;
+  const state = `# Current Work State\n\nUpdated: ${now()}\n\n## Current objective\nNot set. Run \`cac save --summary \\\"...\\\"\` to record progress.\n\n## Completed\n- [Nothing recorded yet]\n\n## In progress\n- [Not set]\n\n## Blockers / risks\n- [None recorded]\n\n## Next actions\n1. [Define the next action]\n\n## Agent instructions\nReuse existing project docs (README, AGENTS.md, CLAUDE.md, architecture docs) when relevant; PROJECT.md is optional. Read this file, the latest checkpoint, and relevant Feature files under .continuity/features/. Feature State is the aggregate view; checkpoints are historical records. Inspect only files relevant to the next action.\n`;
   const config = { version: 1, storage: { semantic: 'project', technical: 'local' }, gitSync: 'manual', createdAt: now() };
   const created = [];
-  if (await writeIfMissing(path.join(dir, 'PROJECT.md'), project)) created.push('PROJECT.md');
+  if (has('--project-doc') && await writeIfMissing(path.join(dir, 'PROJECT.md'), project)) created.push('PROJECT.md');
   if (await writeIfMissing(path.join(dir, 'STATE.md'), state)) created.push('STATE.md');
   if (await writeIfMissing(path.join(dir, 'config.json'), JSON.stringify(config, null, 2) + '\n')) created.push('config.json');
   console.log(`Initialized ${dir}`);
+  if (!has('--project-doc') && !(await exists(path.join(dir, 'PROJECT.md')))) console.log('PROJECT.md: skipped (optional; use cac init --project-doc to create a template)');
   console.log(`Created: ${created.join(', ') || 'nothing (existing files preserved)'}`);
   console.log(`Local snapshots: ${localProjectDir(root)}`);
 }
@@ -121,21 +122,38 @@ async function gitSnapshot(root) {
   return { branch: branch.ok ? branch.stdout : null, head: head.ok ? head.stdout : null, status: status.ok ? status.stdout : 'Git unavailable', diffStat: diff.ok ? diff.stdout : '', stagedStat: staged.ok ? staged.stdout : '' };
 }
 
+async function renderFeatureSummary(root) {
+  const dir = featureDir(root);
+  if (!(await exists(dir))) return '## Open Features\n\n- None recorded.\n';
+  const files = (await fs.readdir(dir)).filter(x => /^[a-z0-9][a-z0-9._-]{0,63}\.json$/i.test(x)).sort();
+  const rows = [];
+  for (const file of files) {
+    try {
+      const f = JSON.parse(await fs.readFile(path.join(dir, file), 'utf8'));
+      if (['completed', 'cancelled'].includes(f.status)) continue;
+      rows.push(`- **${f.id} — ${f.title}** (${f.status}; owner: ${f.owner})${f.progress ? `\n  - Progress: ${f.progress}` : ''}${f.nextAction ? `\n  - Next: ${f.nextAction}` : ''}${f.blockers ? `\n  - Blocker: ${f.blockers}` : ''}`);
+    } catch { /* Ignore malformed records in the aggregate view; resume reports them separately. */ }
+  }
+  return `## Open Features\n\n${rows.join('\n') || '- None currently active.'}\n`;
+}
+
 async function save() {
   const root = projectRoot();
   const dir = path.join(root, '.continuity');
   if (!(await exists(path.join(dir, 'STATE.md')))) { console.error('No .continuity/ found. Run cac init first.'); process.exitCode = 1; return; }
   const f = parseFlags();
+  if (f.feature) { try { await readFeature(f.feature, root); } catch (error) { console.error(error.message); process.exitCode = 1; return; } }
   if (!f.summary && !f.done && !f.next && !f.blocker) { console.error('Provide at least one of --summary, --done, --next, or --blocker.'); process.exitCode = 1; return; }
   const id = stamp();
-  const snapshot = { schemaVersion: 1, id, createdAt: now(), projectRoot: root, git: await gitSnapshot(root), note: f.summary || '' };
+  const snapshot = { schemaVersion: 1, id, createdAt: now(), projectRoot: root, git: await gitSnapshot(root), note: f.summary || '', featureId: f.feature || null };
   const localDir = path.join(localProjectDir(root), 'checkpoints');
   await ensureDir(localDir);
   await fs.writeFile(path.join(localDir, `${id}.json`), JSON.stringify(snapshot, null, 2));
-  const checkpoint = `# Checkpoint ${id}\n\nCreated: ${snapshot.createdAt}\n\n## Summary\n${f.summary || 'Not provided'}\n\n## Completed\n${f.done || 'Not provided'}\n\n## Next actions\n${f.next || 'Not provided'}\n\n## Blockers\n${f.blocker || 'None reported'}\n\n## Technical snapshot reference\nLocal-only snapshot: \`${id}.json\` (stored outside the repository).\n`;
+  const checkpoint = `# Checkpoint ${id}\n\nCreated: ${snapshot.createdAt}\n\n## Summary\n${f.summary || 'Not provided'}\n\n## Completed\n${f.done || 'Not provided'}\n\n## Next actions\n${f.next || 'Not provided'}\n\n## Blockers\n${f.blocker || 'None reported'}\n\n${f.feature ? `## Feature\n\`${f.feature}\`\n` : ''}## Technical snapshot reference\nLocal-only snapshot: \`${id}.json\` (stored outside the repository).\n`;
   await fs.writeFile(path.join(dir, 'checkpoints', `${id}.md`), checkpoint);
   const statePath = path.join(dir, 'STATE.md');
-  const state = `# Current Work State\n\nUpdated: ${snapshot.createdAt}\n\n## Current objective\n${f.summary || 'See latest checkpoint.'}\n\n## Completed\n${f.done || 'See latest checkpoint.'}\n\n## In progress\n${f.summary || 'Not specified.'}\n\n## Blockers / risks\n${f.blocker || 'None reported.'}\n\n## Next actions\n${f.next || 'Review the latest checkpoint and decide the next step.'}\n\n## Latest checkpoint\n\`${id}.md\`\n\n## Agent instructions\nRead PROJECT.md, this file, and the latest checkpoint. Inspect only files relevant to the next action; do not rescan the entire repository unless necessary.\n`;
+  const featureSummary = await renderFeatureSummary(root);
+  const state = `# Current Work State\n\nUpdated: ${snapshot.createdAt}\n\n## Current objective\n${f.summary || 'See latest checkpoint.'}\n\n## Completed\n${f.done || 'See latest checkpoint.'}\n\n## In progress\n${f.summary || 'Not specified.'}\n\n## Blockers / risks\n${f.blocker || 'None reported.'}\n\n## Next actions\n${f.next || 'Review the latest checkpoint and decide the next step.'}\n\n## Latest checkpoint\n\`${id}.md\`${f.feature ? `\n\n## Checkpoint Feature\n${f.feature}` : ''}\n\n${featureSummary}\n## Agent instructions\nReuse existing project documentation; PROJECT.md is optional. Read this file, the latest checkpoint, and only relevant Feature records. Inspect only files relevant to the next action; do not rescan the entire repository unless necessary.\n`;
   await fs.writeFile(statePath, state);
   console.log(`Saved checkpoint ${id}`);
   console.log(`Semantic state: ${path.join(dir, 'checkpoints', `${id}.md`)}`);
@@ -153,8 +171,8 @@ async function resume() {
   const root = projectRoot(); const dir = path.join(root, '.continuity');
   if (!(await exists(dir))) { console.error('No .continuity/ found. Run cac init first.'); process.exitCode = 1; return; }
   for (const name of ['PROJECT.md', 'STATE.md']) {
-    console.log(`\n===== ${name} =====\n`);
-    if (await exists(path.join(dir, name))) console.log(await fs.readFile(path.join(dir, name), 'utf8'));
+    if (await exists(path.join(dir, name))) console.log(`\n===== ${name} =====\n\n${await fs.readFile(path.join(dir, name), 'utf8')}`);
+    else if (name === 'PROJECT.md') console.log('\nPROJECT.md is optional; reuse existing project documentation when needed.');
   }
   const cp = await latestCheckpoint(root);
   if (cp) console.log(`\n===== LATEST CHECKPOINT: ${cp.name} =====\n${cp.content}`);
@@ -290,7 +308,7 @@ async function featureCommand() {
         if (await exists(file)) throw new Error(`Feature "${id}" already exists.`);
         const f = { schemaVersion: 1, id, title, goal, owner, status: 'planned',
           acceptanceCriteria: value('--acceptance').split('\n').map(x => x.trim()).filter(Boolean),
-          nextAction: value('--next'), tasks: [], handoffs: [], createdAt: now(), updatedAt: now(), revision: 1 };
+          nextAction: value('--next'), progress: '', blockers: '', decisions: [], changedFiles: [], tasks: [], handoffs: [], createdAt: now(), updatedAt: now(), revision: 1 };
         const temp = `${file}.tmp-${process.pid}-${crypto.randomUUID()}`;
         try {
           await fs.writeFile(temp, `${JSON.stringify(f, null, 2)}\n`, { flag: 'wx', mode: 0o644 });
@@ -322,6 +340,10 @@ async function featureCommand() {
         if (status) { if (!FEATURE_STATUSES.has(status)) throw new Error(`Invalid feature status. Use: ${[...FEATURE_STATUSES].join(', ')}.`); f.status = status; }
         for (const field of ['title', 'goal', 'owner', 'next']) { const v = value(`--${field}`); if (v) f[field === 'next' ? 'nextAction' : field] = v; }
         if (has('--acceptance')) f.acceptanceCriteria = value('--acceptance').split('\n').map(x => x.trim()).filter(Boolean);
+        if (has('--progress')) f.progress = value('--progress');
+        if (has('--blocker')) f.blockers = value('--blocker');
+        if (has('--files')) f.changedFiles = value('--files').split(',').map(x => x.trim()).filter(Boolean);
+        if (has('--decision')) { f.decisions ||= []; const decision = value('--decision'); if (decision && !f.decisions.includes(decision)) f.decisions.push(decision); }
         await writeFeature(f, root);
         console.log(`Updated feature ${id} (revision ${f.revision}).`);
       }, root);
@@ -411,7 +433,7 @@ Commands:
   sync status|commit [--message "..."]|pull|push
   doctor
 
-Feature state: .continuity/features/<feature-id>.json (Git-tracked).
+Feature state: .continuity/features/<feature-id>.json (Git-tracked); feature update supports --progress, --blocker, --decision, and --files.
 Semantic checkpoints live in .continuity/; technical snapshots are local-only.
 Git operations are manual and never run as a side effect of save.`);
 }

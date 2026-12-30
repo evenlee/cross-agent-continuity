@@ -1,128 +1,112 @@
 # Cross-Agent Continuity
 
-Local-first continuity for AI coding sessions across agents, sessions, and machines.
+Local-first, AI-assisted continuity for coding work across agents, sessions, and machines.
 
-**MVP: v0.1.1** — an early functional prototype. Supports Claude Code and GitHub Copilot instruction integration; more adapters are planned.
+**Version: v0.1.2** — supports Claude Code and GitHub Copilot instruction integrations.
 
-## Design decisions
+## Design principles
 
-- **Hybrid checkpoints:** semantic project memory and Markdown checkpoints live in `.continuity/` and can travel with Git. Deterministic technical snapshots are stored outside the repository under `~/.cross-agent-continuity/local/`.
-- **Manual Git sync:** `save` never commits, pulls, or pushes. Git actions are explicit commands.
-- **Install all detected agents:** `cac install` detects supported agent configuration directories and installs available integrations without replacing existing skill/instruction files.
-- **Local-first:** no hosted service, account, or database is required.
+- **AI understands; CLI persists.** The active coding agent summarizes work and decides which context records need updates. CAC CLI validates and stores structured records; it does not call an AI model.
+- **Reuse existing project context.** Prefer existing `AGENTS.md`, `CLAUDE.md`, `README.md`, architecture docs, manifests, and configuration. `.continuity/PROJECT.md` is optional and should contain only durable facts not already documented.
+- **Feature state is current aggregate state.** A Feature record tracks progress, blockers, decisions, changed files, tasks, ownership, and handoffs.
+- **Checkpoints are append-only history.** Each save creates a new checkpoint; it never replaces prior Session records.
+- **Manual Git sync.** `save` never commits, pulls, or pushes.
+- **Local-first.** No hosted service, account, or database is required.
 
 ## Requirements
 
 - Node.js 20+
-- Git (for repository metadata and sync commands)
+- Git recommended for branch and working-tree metadata
 
 ## Quick start
 
 ```bash
-# From a checkout of this repository
-node src/cli.js install                 # detects supported agents
-node src/cli.js init                    # run inside your project
-# In Claude Code / Copilot, ask the agent to "save progress"; it generates checkpoint fields.
-# Manual CLI usage is also supported:
-node src/cli.js save --summary "Implementing login flow" --done "Added token validation" --next "Add refresh-token tests"
-node src/cli.js resume
-node src/cli.js sync status
+node src/cli.js install
+node src/cli.js init                 # creates STATE.md; PROJECT.md is optional
+# Optional legacy project-background template:
+node src/cli.js init --project-doc
 ```
 
-When published to npm, the intended installer will be:
+In Claude Code or a Copilot surface with the CAC instructions available, ask the agent to resume or save progress. The agent should update relevant Feature state first, then run `cac save` with AI-generated checkpoint fields.
+
+Manual CLI usage remains supported:
 
 ```bash
-npx cross-agent-continuity install
+cac save --summary "Implementing login flow" --done "Added token validation" --next "Add refresh-token tests" --blocker "None"
+cac resume
+cac sync status
 ```
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `install [--agent all]` | Install global CLI integration and detected agent instructions |
-| `init` | Create `.continuity/` with a structured `PROJECT.md` template; preserve existing files |
-| `save --summary ...` | Write semantic checkpoint + local technical snapshot; agent integrations generate the fields automatically |
-| `resume` | Print project memory, current state, latest checkpoint, and Feature summaries |
-| `recover [--id ...]` | Inspect a local snapshot; does not restore files |
-| `feature (list/create/show/update)` | Manage shared per-Feature state in `.continuity/features/` |
-| `task (add/update)` | Assign and update contributor-owned tasks within a Feature |
-| `handoff` | Record a task handoff, change its owner, and capture Git metadata |
+| `install [--agent all]` | Install CLI and supported agent instructions |
+| `init [--project-doc]` | Initialize `.continuity/`; optionally create a `PROJECT.md` template |
+| `save --summary ... [--feature ID]` | Create an append-only checkpoint, local metadata snapshot, and refresh `STATE.md` |
+| `resume` | Print available state, latest checkpoint, and Feature summaries |
+| `recover [--id ...]` | Inspect local metadata; does not restore source files |
+| `feature list/create/show/update` | Manage Feature state; update supports `--progress`, `--blocker`, `--decision`, and `--files` |
+| `task add/update` | Manage task ownership and status within a Feature |
+| `handoff` | Record task ownership transfer and Git metadata |
 | `status` | Show continuity and Git status |
-| `sync status` | Inspect pending Git changes |
-| `sync commit` | Stage only `.continuity/` and commit it, refusing unrelated staged files |
-| `sync pull` | Fast-forward-only pull, requiring a clean working tree |
-| `sync push` | Push current branch, requiring a clean working tree |
+| `sync status/commit/pull/push` | Explicitly inspect or synchronize continuity records |
 | `doctor` | Diagnose Node, Git, agents, and project initialization |
 
 ## Storage layout
 
-Project (Git-tracked):
-
 ```text
 .continuity/
-├── PROJECT.md
-├── STATE.md
+├── STATE.md                 # concise project-wide current work state
+├── PROJECT.md               # optional durable context; not generated by default
 ├── config.json
-├── checkpoints/
+├── checkpoints/             # append-only Session history
 │   └── <timestamp>.md
-└── features/
+└── features/                # current aggregate Feature state
     └── <feature-id>.json
 ```
 
-Machine-local (not committed):
+Machine-local technical metadata is stored under `~/.cross-agent-continuity/local/<project-key>/`; it is not a source-code backup.
 
-```text
-~/.cross-agent-continuity/local/<project-key>/
-├── checkpoints/<timestamp>.json
-└── hook-snapshots/<timestamp>.json
-```
+## AI context maintenance workflow
 
-The local project key is a SHA-256 hash of the absolute project path. This means local snapshots are machine- and path-specific; semantic state is what travels with the repository. A future version may add a portable project identity to improve snapshot discovery after a clone/path change.
+When asked to save progress, the agent:
 
-## AI-generated checkpoints (v0.1.1)
+1. Reviews the current conversation and relevant verified project evidence.
+2. Identifies whether the work belongs to an existing Feature. It does not create Features for every small task or checkpoint.
+3. Updates the relevant Feature with verified progress, blockers, durable decisions, changed files, and task statuses using `cac feature update` / `cac task update`.
+4. Generates Summary, Done, Next, and Blocker and calls `cac save`, optionally with `--feature ID`.
+5. Updates optional `PROJECT.md` only when durable project context materially changes and no existing canonical document owns that information.
 
-Claude Code Skill and GitHub Copilot instructions now direct the active agent to summarize the current conversation and verified project state into Summary, Done, Next, and Blocker fields before invoking `cac save`. The CLI itself remains model-independent: it stores the supplied fields and does not call an AI service. Manual arguments remain available for scripts and standalone use.
+The CLI refreshes `STATE.md` after each save and includes open Feature summaries. It does not rewrite Feature records itself; the AI agent uses explicit Feature commands. Claude Code Skill and GitHub Copilot instructions describe the same workflow.
 
-## Current limitations
-
-- `install` is currently a source-checkout installer, not yet a polished npm global bootstrapper.
-- Agent detection uses known configuration directories and may miss portable/custom installations.
-- Claude Code hooks write best-effort deterministic metadata only. They do not summarize conversation content or guarantee capture on crashes/forced termination.
-- Copilot integration is an instruction file; exact automatic discovery/installation behavior varies by Copilot surface and is not guaranteed yet.
-- `recover` is intentionally read-only. It does not restore code, reset Git, or reconstruct lost conversation history.
-- Feature/task/handoff state is a local-first collaboration protocol, not a hosted real-time coordinator. Same-machine updates to one Feature are serialized with a filesystem lock; different machines can still produce Git conflicts.
-- Handoff records ownership and Git metadata but does not transfer files, uncommitted changes, or sessions. Contributors must transfer/sync code separately.
-- Feature completion is not inferred automatically from task statuses; the Feature Owner must verify acceptance criteria and update the Feature status explicitly.
-- Windows/macOS path behavior needs CI coverage before calling the installer production-ready.
-
-## Feature collaboration
-
-Create a Feature with a stable ID and explicit owner:
+## Feature example
 
 ```bash
-cac feature create --id checkout-v2 --title "Checkout v2" --owner "Feature Owner" --goal "Deliver the new checkout flow" --acceptance $'Payment succeeds\nReceipt is generated' --next "Review current checkout API"
-cac task add --feature checkout-v2 --id api --title "Implement checkout API" --owner "Agent A" --files "src/api/checkout.js,tests/checkout.test.js"
-cac task add --feature checkout-v2 --id ui --title "Implement checkout UI" --owner "Agent B" --files "src/ui/checkout.js"
-cac feature show --id checkout-v2
-cac task update --feature checkout-v2 --id api --status in_progress --next "Add idempotency tests"
-cac handoff --feature checkout-v2 --task api --to "Claude Code / Session 2" --summary "API implementation is ready for review" --done "Endpoint and validation added" --next "Run integration tests"
+cac feature create --id checkout-v2 --title "Checkout v2" --owner "Feature Owner" --goal "Deliver checkout" --acceptance $'Payment succeeds\nReceipt is generated' --next "Review API"
+cac feature update --id checkout-v2 --status active --progress "API implemented" --blocker "None" --decision "Use provider tokenization" --files "src/api.js,tests/api.test.js" --next "Add integration tests"
+cac task add --feature checkout-v2 --id api --title "Checkout API" --owner "Agent A"
+cac task update --feature checkout-v2 --id api --status in_progress --next "Add integration tests"
+cac save --summary "Checkout API implementation" --done "API endpoint added" --next "Add integration tests" --blocker "None" --feature checkout-v2
 ```
 
-Feature status values: `planned`, `active`, `blocked`, `completed`, `cancelled`. Task status values: `todo`, `in_progress`, `blocked`, `done`. Acceptance criteria are stored as newline-separated items. Feature files are Git-tracked; coordinate task/file ownership and review Git conflicts when contributors work on different machines.
+Feature statuses: `planned`, `active`, `blocked`, `completed`, `cancelled`. Task statuses: `todo`, `in_progress`, `blocked`, `done`.
 
-The JSON contracts are in `protocol/feature-schema.json` and `protocol/project-config-schema.json`. `protocol/state-schema.json` is retained as a backward-compatible copy of the original project-config schema.
+## Safety and limitations
 
-## Safety model
-
-No automatic `reset`, `checkout`, `stash`, force-push, or destructive restore. No automatic Git sync. Do not store secrets or environment files in continuity state. Review the working tree before cross-machine sync.
+- Never store credentials, tokens, private keys, or `.env` values in continuity records.
+- `cac save` and Feature updates do not commit, pull, or push.
+- Feature locks serialize updates only on the same filesystem; different machines can still create Git conflicts.
+- Handoffs record responsibility and metadata; they do not transfer files, uncommitted changes, or sessions.
+- `recover` is read-only. It does not restore code, reset Git, or reconstruct lost conversation history.
+- Copilot instruction discovery varies by Copilot surface; successful installation does not guarantee automatic activation in every client.
 
 ## Development
 
 ```bash
 npm test
+node src/cli.js --version
 node src/cli.js help
 ```
 
-## License
-
-MIT
+MIT License.

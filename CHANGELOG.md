@@ -1,9 +1,16 @@
 # Changelog
 
-## 0.1.1 - 2026-12-30
+## 0.1.2
 
-- Added a structured `PROJECT.md` template covering project goals, architecture, tech stack, development rules, constraints, and key decisions.
-- Preserved the existing `writeIfMissing` behavior so repeated `cac init` runs never overwrite user-maintained project memory.
-- Updated Claude Code Skill and GitHub Copilot instructions to have the active AI agent generate Summary, Done, Next, and Blocker fields from the current conversation and verified project state before running `cac save`.
-- Kept CAC CLI model-independent and retained manual `cac save` arguments.
-- Added regression tests for template generation, idempotent initialization, and AI checkpoint instructions.
+- Made `.continuity/PROJECT.md` optional; `cac init --project-doc` creates the legacy structured template on demand.
+- Reused existing project documentation instead of requiring duplicated project context.
+- Extended Feature records with AI-maintained progress, blockers, durable decisions, and changed-file summaries.
+- Added active Feature summaries to `STATE.md` after each checkpoint save.
+- Added optional `--feature` checkpoint association and safer guidance for AI agents to update Feature state before saving.
+- Updated Claude Code and GitHub Copilot instructions with a shared context-maintenance workflow.
+- Preserved existing checkpoint fields, Feature schema version 1, and manual CLI usage.
+
+## 0.1.1
+
+- Added structured `PROJECT.md` initialization template.
+- Added AI-generated checkpoint workflow to Claude Code and GitHub Copilot instructions.
