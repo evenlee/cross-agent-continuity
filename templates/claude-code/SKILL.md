@@ -51,18 +51,26 @@ cac task update --feature FEATURE_ID --id TASK_ID --status in_progress --next ".
 
 ## Checkpoint — record verifiable progress
 
-At a meaningful milestone, before context compaction, before ending a session, and before handing work off, run:
+At a meaningful milestone, before context compaction, before ending a session, and before handing work off, proactively create a checkpoint. The user should not have to compose checkpoint fields manually.
+
+### AI-generated checkpoint workflow
+
+1. Summarize the work from the current conversation and verified project state. Use `git status --short --branch`, relevant diffs, recent commits, test output already observed, and the current `.continuity/STATE.md` / Feature state as evidence. Inspect only relevant files; do not rescan the repository.
+2. Prepare four concise fields:
+   - **Summary:** the current goal and meaningful progress.
+   - **Done:** verifiable completed work, materially changed paths, and exact tests/results.
+   - **Next:** the single most useful concrete next action, plus dependencies or ownership boundaries when relevant.
+   - **Blocker:** actual blockers/risks, or `None` when none are known.
+3. Include Feature ID, Task ID, contributor/agent, and current owner when applicable. Do not invent missing IDs, test results, decisions, or blockers. Say when something was not verified.
+4. Save the AI-generated fields using the CLI:
 
 ```bash
-cac save --summary "Feature: FEATURE_ID | Task: TASK_ID | ..." --done "..." --next "..." --blocker "..."
+cac save --summary "AI-generated summary" --done "AI-generated completed work" --next "AI-generated next action" --blocker "None or actual blockers"
 ```
 
-Include in the fields, as applicable:
-- Feature ID, Task ID, contributor/agent, and current owner.
-- Completed work and materially changed file paths.
-- Test commands and exact outcomes (including failures or tests not run).
-- Decisions, relevant discoveries, failed approaches, dependencies, and risks.
-- The next concrete action and any file/task ownership boundary.
+5. Confirm the CLI reports that the checkpoint was saved. Never claim success if the command fails.
+
+When the user says “save progress”, “checkpoint”, “wrap up”, or asks to end the session, follow this workflow without asking them to write the fields. Explicit user-provided wording takes precedence. The CLI remains deterministic and does not call an AI model; the active agent performs the summarization. Manual `cac save --summary ...` usage remains supported.
 
 The command stores a semantic Markdown checkpoint and a local metadata snapshot. It does not capture full file contents or a full conversation transcript. Never include credentials, tokens, private keys, or `.env` values.
 

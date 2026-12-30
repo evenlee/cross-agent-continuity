@@ -2,7 +2,7 @@
 
 Local-first continuity for AI coding sessions across agents, sessions, and machines.
 
-**MVP: v0.1.0** — an early functional prototype. Supports Claude Code and GitHub Copilot instruction integration; more adapters are planned.
+**MVP: v0.1.1** — an early functional prototype. Supports Claude Code and GitHub Copilot instruction integration; more adapters are planned.
 
 ## Design decisions
 
@@ -22,6 +22,8 @@ Local-first continuity for AI coding sessions across agents, sessions, and machi
 # From a checkout of this repository
 node src/cli.js install                 # detects supported agents
 node src/cli.js init                    # run inside your project
+# In Claude Code / Copilot, ask the agent to "save progress"; it generates checkpoint fields.
+# Manual CLI usage is also supported:
 node src/cli.js save --summary "Implementing login flow" --done "Added token validation" --next "Add refresh-token tests"
 node src/cli.js resume
 node src/cli.js sync status
@@ -38,8 +40,8 @@ npx cross-agent-continuity install
 | Command | Purpose |
 |---|---|
 | `install [--agent all]` | Install global CLI integration and detected agent instructions |
-| `init` | Create `.continuity/` without overwriting existing files |
-| `save --summary ...` | Write semantic checkpoint + local technical snapshot |
+| `init` | Create `.continuity/` with a structured `PROJECT.md` template; preserve existing files |
+| `save --summary ...` | Write semantic checkpoint + local technical snapshot; agent integrations generate the fields automatically |
 | `resume` | Print project memory, current state, latest checkpoint, and Feature summaries |
 | `recover [--id ...]` | Inspect a local snapshot; does not restore files |
 | `feature (list/create/show/update)` | Manage shared per-Feature state in `.continuity/features/` |
@@ -76,6 +78,10 @@ Machine-local (not committed):
 ```
 
 The local project key is a SHA-256 hash of the absolute project path. This means local snapshots are machine- and path-specific; semantic state is what travels with the repository. A future version may add a portable project identity to improve snapshot discovery after a clone/path change.
+
+## AI-generated checkpoints (v0.1.1)
+
+Claude Code Skill and GitHub Copilot instructions now direct the active agent to summarize the current conversation and verified project state into Summary, Done, Next, and Blocker fields before invoking `cac save`. The CLI itself remains model-independent: it stores the supplied fields and does not call an AI service. Manual arguments remain available for scripts and standalone use.
 
 ## Current limitations
 

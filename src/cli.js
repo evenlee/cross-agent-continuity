@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { install as installPackage } from './installer.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = homedir();
 const GLOBAL = path.join(HOME, '.cross-agent-continuity');
@@ -100,7 +100,7 @@ async function init() {
   const dir = path.join(root, '.continuity');
   await ensureDir(path.join(dir, 'checkpoints'));
   await ensureDir(localProjectDir(root));
-  const project = `# Project Memory\n\n> Stable facts about this project. Keep this concise and update when architecture or constraints change.\n\n## Goal\n[Describe the project goal]\n\n## Architecture\n[Key components and data flow]\n\n## Technology\n[Languages, frameworks, runtimes]\n\n## Constraints\n[Important rules, compatibility requirements, and things agents must not change]\n\n## Decisions\n[Record durable technical decisions]\n`;
+  const project = `# Project Overview\n\nBriefly describe what this project does and who it is for. Keep this document focused on durable project knowledge shared by every AI agent and developer.\n\n## 1. Project Goal\n\n- **Purpose:** What problem does this project solve?\n- **Target Users:** Who will use it?\n- **Key Objectives:** What are the main goals?\n\n## 2. Architecture\n\n- **Architecture Style:** e.g. Monolith, Microservices, Serverless.\n- **Main Components:** What are the major modules or services?\n- **Data Flow:** How do the main components interact?\n- **External Integrations:** What external systems or APIs are used?\n\n## 3. Tech Stack\n\n- **Languages:**\n- **Frameworks:**\n- **Database:**\n- **Infrastructure / Hosting:**\n- **Build & Deployment Tools:**\n- **Other Key Dependencies:**\n\n## 4. Development Rules\n\n- **Coding Standards:** Naming, formatting, and code organization.\n- **Testing:** Required tests and validation before committing.\n- **Git Workflow:** Branching, commits, and pull request conventions.\n- **Code Review:** Review and approval requirements.\n- **Documentation:** Documentation expectations.\n\n## 5. Important Constraints\n\n- **Technical Constraints:** Compatibility, performance, and resource limitations.\n- **Security Requirements:** Authentication, authorization, and data protection.\n- **Business Constraints:** Important business rules.\n- **Do Not:** Operations, files, or configurations that must not be changed.\n- **Other Restrictions:** Any additional project-specific limitations.\n\n## 6. Key Decisions\n\nRecord durable technical and product decisions, including their rationale when useful.\n\n---\n\n*Keep this document concise and up to date. Do not put temporary task progress here; use STATE.md and checkpoints for changing work.*\n`;
   const state = `# Current Work State\n\nUpdated: ${now()}\n\n## Current objective\nNot set. Run \`cac save --summary \\\"...\\\"\` to record progress.\n\n## Completed\n- [Nothing recorded yet]\n\n## In progress\n- [Not set]\n\n## Blockers / risks\n- [None recorded]\n\n## Next actions\n1. [Define the next action]\n\n## Agent instructions\nRead PROJECT.md, this file, the latest checkpoint, and relevant Feature files under .continuity/features/. Feature State is the aggregate view; checkpoints are historical records. Inspect only files relevant to the next action.\n`;
   const config = { version: 1, storage: { semantic: 'project', technical: 'local' }, gitSync: 'manual', createdAt: now() };
   const created = [];

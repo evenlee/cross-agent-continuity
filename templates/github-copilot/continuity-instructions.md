@@ -40,13 +40,17 @@ cac task update --feature FEATURE_ID --id TASK_ID --status in_progress --next ".
 
 ## Checkpoint
 
-At milestones, before context compaction/session end, and before handoff:
+At milestones, before context compaction/session end, and before handoff, proactively generate a checkpoint from the current conversation and verified project state. Users should not need to write checkpoint fields themselves.
+
+1. Review the current conversation, `git status --short --branch`, relevant diffs, recent commits, observed test results, `.continuity/STATE.md`, and relevant Feature records. Do not rescan the whole repository.
+2. Generate concise **Summary**, **Done**, **Next**, and **Blocker** fields. Include contributor/agent, Feature and Task IDs, changed files, exact test outcomes, decisions, dependencies, and risks when applicable. Never invent missing IDs, results, or facts; use `None` for blockers only when none are known.
+3. Run the CLI with the generated values:
 
 ```bash
-cac save --summary "Feature: FEATURE_ID | Task: TASK_ID | ..." --done "..." --next "..." --blocker "..."
+cac save --summary "AI-generated summary" --done "AI-generated completed work" --next "AI-generated next action" --blocker "None or actual blockers"
 ```
 
-Record contributor/agent, Feature and Task IDs, changed files, exact test commands/results, decisions, failed approaches, dependencies, risks, and next action. `cac save` stores Markdown context plus local Git metadata; it does not capture full source files or conversation history. Never include secrets, tokens, private keys, or `.env` values.
+When the user asks to save progress, create a checkpoint, wrap up, or end the session, perform this workflow without asking them to compose the fields. Explicit user-provided wording takes precedence. The active AI agent summarizes; CAC CLI only persists the supplied content and does not call an AI model. Manual CLI arguments remain supported. Confirm the save succeeded. `cac save` stores Markdown context plus local Git metadata; it does not capture full source files or conversation history. Never include secrets, tokens, private keys, or `.env` values.
 
 ## Handoff
 
