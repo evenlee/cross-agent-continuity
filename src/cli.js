@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { install as installPackage } from './installer.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = homedir();
 const GLOBAL = path.join(HOME, '.cross-agent-continuity');
@@ -45,6 +45,9 @@ async function installCommand() {
   console.log(`Cross-Agent Continuity ${VERSION} installed at ${GLOBAL}`);
   console.log(`Installed integrations: ${result.agents.map(id => labels[id] || id).join(', ')}`);
   console.log(`Detected before installation: ${detected.map(agent => agent.label).join(', ') || 'none'}`);
+  if (result.agents.includes('github-copilot')) {
+    console.log(`GitHub Copilot Skill: ${path.join(HOME, '.copilot', 'skills', 'continuity', 'SKILL.md')}`);
+  }
   console.log('\nCommand launchers:'); for (const launcher of result.launchers) console.log(`  ${launcher}`);
   console.log('');
   if (!pathEntries.includes(path.resolve(result.binDir))) console.log(`PATH status: ${result.binDir} is not in PATH. Add it to your shell PATH.`);

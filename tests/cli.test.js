@@ -11,7 +11,7 @@ const cli = path.join(root, 'src', 'cli.js');
 test('help exposes Feature-first commands and version', () => {
   const r = spawnSync(process.execPath, [cli, 'help'], { encoding: 'utf8' });
   assert.equal(r.status, 0); assert.match(r.stdout, /resume \[--feature FEATURE_ID\]/); assert.match(r.stdout, /sessions/); assert.doesNotMatch(r.stdout, /task add|handoff --feature/);
-  const v = spawnSync(process.execPath, [cli, '--version'], { encoding: 'utf8' }); assert.equal(v.stdout.trim(), '0.3.0');
+  const v = spawnSync(process.execPath, [cli, '--version'], { encoding: 'utf8' }); assert.equal(v.stdout.trim(), '0.3.1');
 });
 
 test('install command deploys both integrations and the continuity skill', async () => {
@@ -24,9 +24,14 @@ test('install command deploys both integrations and the continuity skill', async
     await fs.access(path.join(globalDir, 'app', 'src', 'cli.js'));
     await fs.access(path.join(home, '.claude', 'skills', 'continuity', 'SKILL.md'));
     await fs.access(path.join(home, '.config', 'github-copilot', 'continuity-instructions.md'));
+    const copilotSkill = await fs.readFile(path.join(home, '.copilot', 'skills', 'continuity', 'SKILL.md'), 'utf8');
+    assert.match(copilotSkill, /name: continuity/);
+    assert.match(copilotSkill, /\/continuity init --global/);
+    assert.match(copilotSkill, /do not pass it to the CLI/i);
+    assert.match(r.stdout, /GitHub Copilot Skill: .*\.copilot.*skills.*continuity.*SKILL\.md/);
     const manifest = JSON.parse(await fs.readFile(path.join(globalDir, 'install.json'), 'utf8'));
     assert.deepEqual(manifest.agents, ['claude-code', 'github-copilot']);
-    assert.equal(manifest.version, '0.3.0');
+    assert.equal(manifest.version, '0.3.1');
   } finally { await fs.rm(home, { recursive: true, force: true }); }
 });
 
@@ -63,6 +68,11 @@ test('Agent instructions enforce selective discovery, Feature state, and Session
   const copilot = await fs.readFile(path.join(root, 'templates', 'github-copilot', 'continuity-instructions.md'), 'utf8');
   for (const instructions of [claude, copilot]) {
     assert.match(instructions, /Feature Knowledge Discovery/); assert.match(instructions, /Do not load every Feature/);
+    assert.match(instructions, /Initialization is lightweight by default/);
+    assert.match(instructions, /Do not perform a repository-wide source-code scan/);
+    assert.match(instructions, /Optional: global project discovery/);
+    assert.match(instructions, /only when the user explicitly requests it/);
+    assert.match(instructions, /do not equate every module or folder with a Feature/i);
     assert.match(instructions, /Development State/); assert.match(instructions, /sessions/);
     assert.match(instructions, /PROJECT\.md.*optional/); assert.match(instructions, /cac feature save/);
     assert.match(instructions, /cac session save --feature FEATURE_ID/); assert.match(instructions, /There is no global `STATE\.md`/);
@@ -78,4 +88,24 @@ test('Agent instructions enforce selective discovery, Feature state, and Session
     assert.match(instructions, /inspect available evidence/);
     assert.match(instructions, /save the Session separately afterward/);
   }
+});
+
+
+test('Copilot Skill exposes continuity subcommands and keeps global discovery AI-driven', async () => {
+  const skill = await fs.readFile(
+    path.join(root, 'templates', 'github-copilot', 'skills', 'continuity', 'SKILL.md'),
+    'utf8'
+  );
+  assert.match(skill, /name: continuity/);
+  for (const command of [
+    '/continuity init',
+    '/continuity init --global',
+    '/continuity save',
+    '/continuity resume',
+    '/continuity status'
+  ]) assert.ok(skill.includes(command), `Missing command ${command}`);
+  assert.match(skill, /The `--global` option belongs to this Skill workflow/);
+  assert.match(skill, /do not pass it to the CLI/i);
+  assert.match(skill, /shallow, bounded global project discovery/);
+  assert.match(skill, /A module or folder is not automatically a Feature/);
 });

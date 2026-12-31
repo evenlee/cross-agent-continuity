@@ -110,8 +110,7 @@ test('JIRA-backed Feature IDs are normalized to lowercase and JIRA tickets appea
     const r = await saveFeature(env, content);
     assert.equal(r.status, 0, r.stderr || r.stdout);
     await fs.access(path.join(env.cwd, '.continuity', 'features', 'abc-123.md'));
-    const featureFiles = await fs.readdir(
-    path.join(env.cwd, '.continuity', 'features'));
+    const featureFiles = await fs.readdir(path.join(env.cwd, '.continuity', 'features'));
     assert.ok(featureFiles.includes('abc-123.md'));
     assert.ok(!featureFiles.includes('ABC-123.md'));
     const stored = await fs.readFile(path.join(env.cwd, '.continuity', 'features', 'abc-123.md'), 'utf8');

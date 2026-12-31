@@ -20,9 +20,36 @@ A Feature is the unit of development, durable knowledge, current development sta
 - Technical snapshots live outside the repository under the CAC user directory.
 - There is no global `STATE.md`, no `stream/` directory, and no migration workflow.
 
-## Initial Feature setup
+## Initialization modes
 
-When `.continuity/features/INDEX.md` has no Feature entries, this is a first-time knowledge setup, not a migration. Inspect canonical project documentation and the codebase to identify the major, coherent Features that actually exist. Create concise Feature documents and let `cac feature save` build the Index. Record only verified architecture, behavior, dependencies, and decisions. Do not invent historical work, owners, blockers, or next steps; mark uncertain details explicitly. Do not create a Feature for every folder or class. If old v0.2 `STATE.md` or `checkpoints/` files exist, do not migrate or rely on them; CAC 0.3.0 intentionally starts with the Feature-first model.
+Initialization is lightweight by default. Do not scan the entire repository or pre-create Feature records just because CAC is being initialized.
+
+### Default: lightweight initialization
+
+When the user says to initialize CAC without requesting a global scan:
+
+1. Run `cac init` to create the required `.continuity/` structure (`features/INDEX.md` and `sessions/`).
+2. Do not perform a repository-wide source-code scan, inventory every module, or create placeholder Features.
+3. Do not create Feature records until an actual development task provides a concrete Feature to track.
+4. Do not create optional `PROJECT.md` unless the user requests it or durable project context is genuinely missing and useful.
+5. Confirm initialization and explain that Feature Knowledge will be created and maintained as development work begins.
+
+When the user starts a new Feature after lightweight initialization, inspect only the task-relevant documentation and code areas, check the existing Feature Index, then create or reuse the appropriate Feature and maintain its knowledge as work proceeds. Expand into related modules only when implementation evidence requires it.
+
+### Optional: global project discovery
+
+Perform a global scan only when the user explicitly requests it (for example, "initialize CAC and perform a global project discovery"). Keep this scan shallow and bounded:
+
+- Map top-level directories, modules, and major components.
+- Review canonical project documentation and existing architecture descriptions.
+- Identify major dependencies and important entry points where readily apparent.
+- Identify only Features clearly supported by documentation or code evidence; do not equate every module or folder with a Feature.
+- Create concise initial Feature records only for coherent, clearly evidenced Features. Leave uncertain details as Unknown / Not specified.
+- Do not deeply inspect every source file or load all implementation details. Detailed Feature Knowledge is developed on demand during actual work.
+
+Global discovery is an overview, not an exhaustive code audit. It must not create speculative Features or invent historical decisions, owners, progress, blockers, or next steps.
+
+If old v0.2 `STATE.md` or `checkpoints/` files exist, do not migrate or rely on them; CAC 0.3.0 intentionally starts with the Feature-first model. Do not delete user data.
 
 ## Feature Knowledge Discovery
 

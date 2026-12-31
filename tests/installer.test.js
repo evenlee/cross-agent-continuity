@@ -20,6 +20,7 @@ async function fixture() {
     'src/snapshot-hook.js': '// test hook\n',
     'templates/claude-code/SKILL.md': '---\nname: continuity\ndescription: CAC test skill\n---\n# CAC Skill\n',
     'templates/github-copilot/continuity-instructions.md': '# CAC Copilot\n',
+    'templates/github-copilot/skills/continuity/SKILL.md': '---\nname: continuity\ndescription: CAC Copilot skill\n---\n# CAC Copilot Skill\n',
     'protocol/state-schema.json': '{}\n'
   };
 
@@ -90,6 +91,14 @@ test('installation deploys package and installs selected agent files', async t =
       'utf8'
     ),
     '# CAC Copilot\n'
+  );
+
+  assert.equal(
+    await fs.readFile(
+      path.join(f.homeDir, '.copilot/skills/continuity/SKILL.md'),
+      'utf8'
+    ),
+    '---\nname: continuity\ndescription: CAC Copilot skill\n---\n# CAC Copilot Skill\n'
   );
 
   const manifest = JSON.parse(
@@ -354,11 +363,18 @@ test('installation preserves existing user agent files', async t => {
     '.config/github-copilot/continuity-instructions.md'
   );
 
+  const copilotSkillPath = path.join(
+    f.homeDir,
+    '.copilot/skills/continuity/SKILL.md'
+  );
+
   await fs.mkdir(path.dirname(skillPath), { recursive: true });
   await fs.mkdir(path.dirname(copilotPath), { recursive: true });
 
   await fs.writeFile(skillPath, '# My customized Skill\n');
   await fs.writeFile(copilotPath, '# My customized Copilot instructions\n');
+  await fs.mkdir(path.dirname(copilotSkillPath), { recursive: true });
+  await fs.writeFile(copilotSkillPath, '# My customized Copilot Skill\n');
 
   await install({
     agent: 'all',
@@ -374,6 +390,10 @@ test('installation preserves existing user agent files', async t => {
   assert.equal(
     await fs.readFile(copilotPath, 'utf8'),
     '# My customized Copilot instructions\n'
+  );
+  assert.equal(
+    await fs.readFile(copilotSkillPath, 'utf8'),
+    '# My customized Copilot Skill\n'
   );
 });
 

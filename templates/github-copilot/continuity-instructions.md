@@ -15,9 +15,46 @@ A Feature is the unit of development, durable knowledge, current development sta
 - Technical snapshots are stored outside the repository.
 - There is no global `STATE.md`, no `stream/` directory, and no migration workflow.
 
-## Initial Feature setup
+## GitHub Copilot command entry point
 
-When `.continuity/features/INDEX.md` has no Feature entries, this is a first-time knowledge setup, not a migration. Inspect canonical project documentation and the codebase to identify the major, coherent Features that actually exist. Create concise Feature documents and let `cac feature save` build the Index. Record only verified architecture, behavior, dependencies, and decisions. Do not invent historical work, owners, blockers, or next steps; mark uncertain details explicitly. Do not create a Feature for every folder or class. If old v0.2 `STATE.md` or `checkpoints/` files exist, do not migrate or rely on them; CAC 0.3.0 intentionally starts with the Feature-first model.
+The user-level CAC Skill is installed at `~/.copilot/skills/continuity/SKILL.md`. In supported GitHub Copilot agent sessions, users can invoke `/continuity` with a subcommand:
+
+- `/continuity init` — lightweight initialization.
+- `/continuity init --global` — initialization plus shallow, bounded global project discovery.
+- `/continuity save` — update the active Feature and save a Session.
+- `/continuity resume` — resume a selected Feature.
+- `/continuity status` — inspect continuity status.
+
+Interpret `--global` as an AI discovery workflow option. Run `cac init` without passing `--global` to the CLI, then perform the bounded discovery described below. Do not use a Prompt File as the Copilot-harness integration; CAC installs an Agent Skill for this purpose.
+
+## Initialization modes
+
+Initialization is lightweight by default. Do not scan the entire repository or pre-create Feature records just because CAC is being initialized.
+
+### Default: lightweight initialization
+
+When the user asks to initialize CAC without requesting a global scan:
+
+1. Run `cac init` to create the required `.continuity/` structure (`features/INDEX.md` and `sessions/`).
+2. Do not perform a repository-wide source-code scan, inventory every module, or create placeholder Features.
+3. Do not create Feature records until an actual development task provides a concrete Feature to track.
+4. Keep `PROJECT.md` optional; do not create it unless requested or genuinely needed for durable project context.
+5. Confirm initialization and explain that Feature Knowledge will be created and maintained as development work begins.
+
+When a new Feature is requested after lightweight initialization, inspect only task-relevant documentation and code areas, check the existing Feature Index, then create or reuse the appropriate Feature. Expand into related modules only when implementation evidence requires it.
+
+### Optional: global project discovery
+
+Perform a global scan only when the user explicitly requests it (for example, "initialize CAC and perform a global project discovery"). Keep the scan shallow and bounded:
+
+- Map top-level directories, modules, and major components.
+- Review canonical project documentation and existing architecture descriptions.
+- Identify major dependencies and important entry points where readily apparent.
+- Identify only Features clearly supported by documentation or code evidence; do not equate every module or folder with a Feature.
+- Create concise initial Feature records only for coherent, clearly evidenced Features. Mark uncertain details as Unknown / Not specified.
+- Do not deeply inspect every source file or load all implementation details. Detailed Feature Knowledge is developed on demand during actual work.
+
+Global discovery is an overview, not an exhaustive code audit. Do not create speculative Features or invent historical decisions, owners, progress, blockers, or next steps. If old v0.2 `STATE.md` or `checkpoints/` files exist, do not migrate or rely on them, and do not delete user data.
 
 ## Feature Knowledge Discovery
 

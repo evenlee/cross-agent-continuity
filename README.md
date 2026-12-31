@@ -26,7 +26,7 @@ cd /path/to/your/project
 cac init
 ```
 
-`cac init` creates `features/INDEX.md`, `sessions/`, and `config.json`. `PROJECT.md` is optional and is not created by default. If old v0.2 `STATE.md` or `checkpoints/` files are detected, CAC warns but does not migrate or delete them. For a clean start, remove the old `.continuity/` directory, run `cac init`, and ask the agent to initialize Feature Knowledge from the current project.
+`cac init` creates the required Feature-first structure, including `features/INDEX.md`, `sessions/`, and `config.json`; `PROJECT.md` is optional and is not created by default. Agent initialization is lightweight by default: it does not scan the whole repository or pre-create Features. Feature Knowledge is created on demand when real development work begins. Users may explicitly request a shallow global project discovery to map major modules and identify clearly evidenced Features; this is not an exhaustive source-code audit. If old v0.2 `STATE.md` or `checkpoints/` files are detected, CAC warns but does not migrate or delete them. For a clean start, remove the old `.continuity/` directory and run `cac init`.
 
 ## Commands
 
@@ -43,6 +43,23 @@ cac recover [--id SESSION_ID]
 cac sync status|commit|pull|push
 cac doctor
 ```
+
+
+## GitHub Copilot slash command
+
+`cac install` deploys the CAC Skill to the current GitHub Copilot user profile at `~/.copilot/skills/continuity/SKILL.md`, in addition to the compatibility instructions file. In supported Copilot agent sessions, invoke it directly from chat:
+
+```text
+/continuity init
+/continuity init --global
+/continuity save
+/continuity resume
+/continuity status
+```
+
+`/continuity init --global` is an AI workflow: the Skill runs `cac init`, then performs a shallow, evidence-based repository discovery and persists only clearly supported Feature records. The `--global` option is interpreted by the Skill, not passed to `cac init`. Prompt-file slash commands are not used because they are limited to VS Code's deprecated Local harness; the Copilot Skill is the intended integration for the Copilot harness.
+
+After upgrading CAC, run `cac install` again and start a fresh Copilot agent session so it discovers the updated Skill.
 
 ## Storage layout
 

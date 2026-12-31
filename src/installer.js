@@ -211,7 +211,8 @@ async function deployPackage(sourceDir, appDir, backupsDir) {
       'src/cli.js',
       'src/snapshot-hook.js',
       'templates/claude-code/SKILL.md',
-      'templates/github-copilot/continuity-instructions.md'
+      'templates/github-copilot/continuity-instructions.md',
+      'templates/github-copilot/skills/continuity/SKILL.md'
     ]) {
       if (!(await exists(path.join(stagingDir, required)))) {
         throw new Error(`Required package file missing: ${required}`);
@@ -414,6 +415,27 @@ async function installSkill(sourceDir, homeDir, previousManagedHash) {
   return installManagedFile(source, target, previousManagedHash);
 }
 
+async function installCopilotSkill(sourceDir, homeDir, previousManagedHash) {
+  const source = path.join(
+    sourceDir,
+    'templates',
+    'github-copilot',
+    'skills',
+    'continuity',
+    'SKILL.md'
+  );
+
+  const target = path.join(
+    homeDir,
+    '.copilot',
+    'skills',
+    'continuity',
+    'SKILL.md'
+  );
+
+  return installManagedFile(source, target, previousManagedHash);
+}
+
 async function installCopilotInstructions(sourceDir, homeDir, previousManagedHash) {
   const source = path.join(
     sourceDir,
@@ -553,11 +575,35 @@ async function installUnlocked({
       }
 
       if (target === 'github-copilot') {
-        result = await installCopilotInstructions(
-          appDir,
-          homeDir,
-          previousManagedFiles['github-copilot']
-        );
+        const copilotFiles = [
+          {
+            key: 'github-copilot',
+            install: () => installCopilotInstructions(
+              appDir,
+              homeDir,
+              previousManagedFiles['github-copilot']
+            )
+          },
+          {
+            key: 'github-copilot-skill',
+            install: () => installCopilotSkill(
+              appDir,
+              homeDir,
+              previousManagedFiles['github-copilot-skill']
+            )
+          }
+        ];
+
+        for (const file of copilotFiles) {
+          const fileResult = await file.install();
+          agentFileChanges.push(fileResult);
+          if (fileResult.action === 'created' || fileResult.action === 'updated') {
+            managedFiles[file.key] = fileResult.hash;
+          } else {
+            delete managedFiles[file.key];
+          }
+        }
+        continue;
       }
 
       if (result) {
