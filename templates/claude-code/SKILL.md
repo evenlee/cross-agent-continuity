@@ -1,92 +1,143 @@
 ---
-name: continuity
-description: Preserve and coordinate project work across Claude Code, GitHub Copilot, sessions, and human contributors using Cross-Agent Continuity.
+name: cross-agent-continuity
+description: Maintain project-wide knowledge and session continuity across AI coding agents using CAC.
 ---
 
-# Cross-Agent Continuity
+# Cross-Agent Continuity (CAC)
 
-Use the installed `cac` command. Do not invent commands or imply CAC restores source files, synchronizes machines, or provides distributed locks.
+When working in a repository containing `.continuity/`, follow this protocol. CAC is local-first and model-independent: the AI agent reasons about project knowledge; the CLI validates and persists it.
+
+## Core principle: Local Development, Global Knowledge
+
+Work may be scoped to one folder or module, but project knowledge is global. A Feature is a coherent unit of work and may span multiple folders. Do not create a separate `.continuity/` directory inside a subfolder.
 
 ## Context model
 
-- **Existing project documentation** is authoritative for durable project context. Reuse `AGENTS.md`, `CLAUDE.md`, `README.md`, architecture docs, package manifests, and relevant configuration. Do not copy their contents into CAC files.
-- **`.continuity/PROJECT.md` is optional.** Use it only for durable project facts not adequately documented elsewhere. Do not require it, recreate it, or rewrite it on every save. Update it only when a verified long-lived project goal, architecture, technology choice, or global constraint materially changes. Preserve unrelated user-authored content.
-- **`.continuity/STATE.md`** is the concise project-wide current-work view. `cac save` refreshes it from the checkpoint and active Feature records.
-- **`.continuity/features/<feature-id>.json`** is the aggregate state of a Feature: goal, owner, status, acceptance criteria, tasks, progress, blockers, decisions, changed files, and handoffs.
-- **`.continuity/checkpoints/*.md`** is append-only Session history. Each save creates a new checkpoint.
-- Machine-local snapshots under `~/.cross-agent-continuity/` are metadata, not code backups.
-
-Principle: reuse existing context; do not duplicate it. AI understands and drafts context; CAC CLI validates and persists it.
+- `.continuity/STATE.md` is required and contains the concise project-wide current state.
+- `.continuity/PROJECT.md` is optional. Reuse existing `README.md`, `AGENTS.md`, `CLAUDE.md`, architecture docs, and manifests. Create or update `PROJECT.md` only when durable project context is missing from canonical docs.
+- `.continuity/features/<id>.md` contains durable Feature knowledge: scope, related modules, dependencies, impacts, decisions, status, and current progress.
+- `.continuity/checkpoints/*.md` are append-only session handoffs, not the sole source of Feature knowledge.
+- Local technical snapshots live outside the repository.
+- There is no required index or archive. Discover Features by scanning `.continuity/features/`; completed Features remain there.
 
 ## Resume
 
-1. Run `cac resume`, `cac status`, and `git status --short --branch`.
-2. Read `STATE.md`, the latest checkpoint, and only relevant Feature records. Read existing project docs (and optional `PROJECT.md`, if present) only as needed for the task.
-3. Run `cac feature list`; inspect relevant records with `cac feature show --id FEATURE_ID`.
-4. Verify actual code and Git state. Continuity records are context, not proof that code exists.
-5. Do not rescan the repository by default. Follow references and inspect only relevant code/tests.
+1. Run `cac resume` and `cac status`.
+2. Read `STATE.md`, the latest checkpoint, and relevant Feature documents. Read only related canonical project docs as needed.
+3. Run `cac feature list`, then `cac feature show --id FEATURE_ID` for relevant Features.
+4. Verify actual code, Git state, and tests. Continuity records are context, not proof that code exists.
+5. Inspect only files relevant to the next action; do not rescan the whole repository by default.
 
-## Work and Feature maintenance
+## Feature lifecycle — agent-managed
 
-- Reuse an existing Feature when the work clearly belongs to it. Do not create a Feature for every small task or ordinary checkpoint. Create one only when the user requests feature tracking or the work is a coherent, independently trackable deliverable.
-- Keep Feature and Task owners explicit. Do not mark a Feature completed until acceptance criteria are verified.
-- Update Feature records as work changes, not only at session end. Use `cac task add|update` for task state and `cac feature update` for aggregate Feature state.
-- Valid Feature statuses: `planned`, `active`, `blocked`, `completed`, `cancelled`. Task statuses: `todo`, `in_progress`, `blocked`, `done`.
+The user should not have to run Feature lifecycle commands or manually manage Feature records. The AI agent decides when a coherent, independently trackable deliverable deserves a Feature, finds an existing Feature to update, and maintains its content. Do not create a Feature for every small task, bug fix, or ordinary checkpoint.
 
-Useful commands:
+- Create a Feature when work is independently trackable or the user asks for Feature tracking.
+- Reuse an existing Feature when the work belongs to it; avoid duplicates.
+- Update the Feature when scope, related modules, dependencies, impacts, decisions, progress, blockers, or status materially change.
+- A Feature can span multiple folders. `scope` is the actual implementation scope; `related_modules` records connected modules.
+- Separate impacts into **Confirmed**, **Potential**, and **Unverified**. Never present inferred impact as confirmed fact.
+- Valid statuses: `planned`, `active`, `blocked`, `completed`, `cancelled`. Do not mark completed until acceptance criteria are verified.
+- Completed Features stay in `features/`; do not archive or move them.
 
-```bash
-cac feature list
-cac feature show --id FEATURE_ID
-cac feature create --id FEATURE_ID --title "..." --owner "..." --goal "..." --acceptance "Criterion one\nCriterion two" --next "First action"
-cac feature update --id FEATURE_ID --status active --progress "Verified progress" --blocker "None" --decision "Decision and rationale" --files "src/a.js,tests/a.test.js" --next "Next action"
-cac task add --feature FEATURE_ID --id TASK_ID --title "..." --owner "..." --files "src/a.js,tests/a.test.js"
-cac task update --feature FEATURE_ID --id TASK_ID --status in_progress --next "..."
+### When to maintain Feature knowledge
+
+Feature maintenance is proactive. Do not wait for the user to say "update the Feature".
+
+1. **Before implementation:** identify the relevant Feature. Reuse an existing Feature when possible. Create one only for a distinct, independently trackable deliverable.
+2. **During implementation:** update the Feature when scope, related modules, dependencies, impacts, important decisions, progress, blockers, or status materially change. Do not defer known important updates until session end.
+3. **At meaningful milestones:** record completed work and verified test evidence. Do not mark acceptance criteria complete without verification.
+4. **Before ending or handing off a session:** review the work and check whether durable Feature knowledge is missing. Update the Feature if needed, then save the checkpoint separately.
+
+Do not update a Feature for every file edit, trivial refactor, or routine checkpoint. Keep session handoff details in checkpoints and durable implementation knowledge in Features. A bug fix normally updates the affected existing Feature; create a separate Feature only when it is a distinct deliverable.
+
+These are event-driven checks while the agent is working, not background monitoring. If the agent was not present for a change, inspect available evidence instead of assuming what changed.
+
+### Persisting a Feature
+
+1. Draft the complete Feature Markdown in a temporary file. The frontmatter must contain `id`, `title`, and `status`; arrays use JSON-style YAML values. Include the remaining metadata fields shown below.
+2. Run `cac feature save --file /absolute/or/project-relative/path/to/draft.md`. The CLI validates the document and atomically creates or updates `.continuity/features/<id>.md`, preserving the original `created` date and incrementing `revision`.
+3. Confirm the CLI reports success. Never claim a Feature was saved if validation or persistence failed.
+
+Example Feature document:
+
+```markdown
+---
+id: FEAT-001
+title: Payment API Refactor
+status: active
+scope: ["backend/payments/"]
+related_modules: ["frontend/checkout/", "backend/orders/"]
+dependencies: ["FEAT-002"]
+impacts: ["Confirmed: payment response contract changes", "Potential: checkout mapping may need updates", "Unverified: order transition compatibility"]
+decisions: ["Keep the existing authentication mechanism"]
+progress: "Payment endpoint refactor implemented; tests pending."
+blockers: "None"
+next_action: "Update checkout response mapping."
+---
+
+# Summary
+Refactor the payment API while preserving compatibility where required.
+
+## Scope
+- `backend/payments/`
+
+## Related Modules
+- `frontend/checkout/`
+- `backend/orders/`
+
+## Dependencies
+- FEAT-002
+
+## Impacts
+### Confirmed
+- Payment response contract changes.
+### Potential
+- Checkout mapping may need updates.
+### Unverified
+- Order transition compatibility.
+
+## Decisions
+- Keep the existing authentication mechanism.
+
+## Acceptance Criteria
+- [ ] ...
+
+## Completed
+- ...
+
+## Next Steps
+- Update checkout response mapping.
+
+## Blockers
+- None
 ```
+
+`cac feature list` and `cac feature show --id FEATURE_ID` are read-only discovery commands. Do not use legacy `feature create/update` for new Markdown Features. Existing v0.1 JSON Features remain readable for backward compatibility. They can continue to use the legacy JSON update/task/handoff commands; do not silently rewrite or delete them. New Features must use Markdown.
 
 ## Save — AI context management
 
 When the user says “save progress”, “checkpoint”, “wrap up”, or asks to end the session, proactively perform this workflow. The user should not have to compose checkpoint fields.
 
-1. Review the current conversation and verified evidence: relevant diffs, `git status --short --branch`, tests actually run, `STATE.md`, and the relevant Feature. Inspect only files needed; do not rescan the repository.
-2. Generate concise checkpoint fields:
-   - **Summary:** current goal and meaningful progress.
-   - **Done:** verifiable completed work, changed paths, and exact test results.
-   - **Next:** the most useful concrete next action.
-   - **Blocker:** actual blockers/risks, or `None` when none are known.
-3. If the work belongs to an existing Feature, update that Feature before saving. Include only verified information. Example:
-
-```bash
-cac feature update --id FEATURE_ID --status active --progress "Verified progress" --blocker "None" --files "src/a.js,tests/a.test.js" --next "Next concrete action"
-```
-
-Append a `--decision "..."` only for a durable decision. Update relevant task statuses with `cac task update`; do not mark tasks done without verification. Do not create a Feature silently. If no Feature applies, save a normal project checkpoint.
-4. Save the checkpoint, associating the Feature when applicable:
+1. Review the current conversation and verified evidence: relevant diffs, `git status --short --branch`, tests actually run, `STATE.md`, and relevant Feature knowledge. Inspect only files needed.
+2. Decide whether Feature knowledge materially changed. If so, create/update the complete Feature Markdown using the workflow above.
+3. Generate concise checkpoint fields from verified facts: Summary, Done, Next, Blocker. Include relevant changed paths, decisions, Feature IDs, exact tests, and risks. Never invent facts.
+4. Save the checkpoint:
 
 ```bash
 cac save --summary "AI-generated summary" --done "AI-generated completed work" --next "AI-generated next action" --blocker "None or actual blockers" --feature FEATURE_ID
 ```
 
-Omit `--feature` when no Feature applies. Manual CLI arguments remain supported. `cac save` writes a new historical checkpoint and refreshes `STATE.md`, including active Feature summaries. It does not rewrite Feature records itself; the AI agent updates them using Feature commands first.
-5. Update optional `PROJECT.md` only if durable project context materially changed. Prefer the existing canonical docs; do not duplicate. Never change project-wide architecture or technology facts based on speculation.
-6. Confirm the save and any Feature updates succeeded. Never claim success if a command failed.
+Omit `--feature` when no Feature applies. `cac save` refreshes `STATE.md` from the latest checkpoint and active Feature summaries. It does not reason about or rewrite Feature records.
+5. Update optional `PROJECT.md` only when durable project context materially changed and no canonical project doc already owns that information.
+6. Confirm all commands succeeded. Never claim success if a command failed.
 
-The CLI is model-independent; the active AI agent performs reasoning and drafting. Never store credentials, tokens, private keys, or `.env` values.
+## Handoff and safety
 
-## Handoff
+Before handing work to another contributor, save a checkpoint and record a handoff only for a legacy v0.1 JSON Feature if needed. Feature Markdown is the current v0.2 knowledge format; handoff details can be recorded in its body and checkpoint.
 
-Before handing work to another contributor, save a checkpoint and record the handoff:
-
-```bash
-cac handoff --feature FEATURE_ID --task TASK_ID --to "Person or Agent" --summary "..." --done "..." --next "..." --blocker "..."
-```
-
-This records ownership and Git metadata; it does not transfer files or uncommitted changes. Tell the receiver what must be transferred or synchronized separately.
-
-## Shared-state and safety
-
-- Feature files are per Feature. `STATE.md` is a concise project-wide summary, not a replacement for Feature records.
-- Feature updates are serialized on the same filesystem only. Different machines can still create Git conflicts.
-- `cac save` and Feature updates do not commit, pull, or push. Only run `cac sync commit|pull|push` when the user explicitly asks.
+- Never store credentials, tokens, private keys, or `.env` values.
+- `cac save` and Feature persistence do not commit, pull, or push.
+- Only run `cac sync commit|pull|push` when the user explicitly asks.
 - `cac recover` is read-only metadata inspection, not source restoration.
-- Never overwrite user-authored project docs or perform destructive Git operations to manufacture a checkpoint.
+- Never overwrite user-authored project docs or perform destructive Git operations.
