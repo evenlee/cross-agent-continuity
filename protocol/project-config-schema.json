@@ -1,12 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cross-agent-continuity.dev/schemas/state-v1.json",
+  "$id": "https://cross-agent-continuity.dev/schemas/project-config-v3.json",
   "title": "Cross-Agent Continuity project config",
   "type": "object",
   "required": ["version", "storage", "gitSync"],
   "properties": {
-    "version": { "const": 1 },
-    "storage": { "type": "object", "required": ["semantic", "technical"], "properties": { "semantic": { "const": "project" }, "technical": { "const": "local" } } },
+    "version": { "const": 3 },
+    "storage": {
+      "type": "object",
+      "required": ["knowledge", "technical"],
+      "properties": {
+        "knowledge": { "const": "project" },
+        "technical": { "const": "local" }
+      },
+      "additionalProperties": false
+    },
     "gitSync": { "const": "manual" },
     "createdAt": { "type": "string", "format": "date-time" }
   },

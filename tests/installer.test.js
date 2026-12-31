@@ -18,7 +18,7 @@ async function fixture() {
     }),
     'src/cli.js': '#!/usr/bin/env node\n',
     'src/snapshot-hook.js': '// test hook\n',
-    'templates/claude-code/SKILL.md': '# CAC Skill\n',
+    'templates/claude-code/SKILL.md': '---\nname: continuity\ndescription: CAC test skill\n---\n# CAC Skill\n',
     'templates/github-copilot/continuity-instructions.md': '# CAC Copilot\n',
     'protocol/state-schema.json': '{}\n'
   };
@@ -81,7 +81,7 @@ test('installation deploys package and installs selected agent files', async t =
       path.join(f.homeDir, '.claude/skills/continuity/SKILL.md'),
       'utf8'
     ),
-    '# CAC Skill\n'
+    '---\nname: continuity\ndescription: CAC test skill\n---\n# CAC Skill\n'
   );
 
   assert.equal(

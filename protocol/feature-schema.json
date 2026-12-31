@@ -1,220 +1,24 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cross-agent-continuity.dev/schemas/feature-v1.json",
-  "title": "Cross-Agent Continuity Feature State",
+  "$id": "https://cross-agent-continuity.dev/schemas/feature-v3.json",
+  "title": "Cross-Agent Continuity Feature Markdown frontmatter",
   "type": "object",
-  "required": [
-    "schemaVersion",
-    "id",
-    "title",
-    "goal",
-    "owner",
-    "status",
-    "acceptanceCriteria",
-    "nextAction",
-    "tasks",
-    "handoffs",
-    "createdAt",
-    "updatedAt",
-    "revision"
-  ],
+  "required": ["id", "title", "status"],
   "properties": {
-    "schemaVersion": {
-      "const": 1
-    },
-    "id": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-    },
-    "title": {
-      "type": "string",
-      "minLength": 1
-    },
-    "goal": {
-      "type": "string",
-      "minLength": 1
-    },
-    "owner": {
-      "type": "string",
-      "minLength": 1
-    },
-    "status": {
-      "enum": [
-        "planned",
-        "active",
-        "blocked",
-        "completed",
-        "cancelled"
-      ]
-    },
-    "acceptanceCriteria": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "nextAction": {
-      "type": "string"
-    },
-    "tasks": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "id",
-          "title",
-          "owner",
-          "status",
-          "nextAction",
-          "files",
-          "createdAt",
-          "updatedAt"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1
-          },
-          "owner": {
-            "type": "string",
-            "minLength": 1
-          },
-          "status": {
-            "enum": [
-              "todo",
-              "in_progress",
-              "blocked",
-              "done"
-            ]
-          },
-          "nextAction": {
-            "type": "string"
-          },
-          "files": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    "handoffs": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "id",
-          "taskId",
-          "from",
-          "to",
-          "summary",
-          "completed",
-          "nextAction",
-          "blockers",
-          "branch",
-          "head",
-          "workingTree",
-          "createdAt"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "taskId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "from": {
-            "type": "string"
-          },
-          "to": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "completed": {
-            "type": "string"
-          },
-          "nextAction": {
-            "type": "string"
-          },
-          "blockers": {
-            "type": "string"
-          },
-          "branch": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "head": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "workingTree": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    "createdAt": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "updatedAt": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "revision": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "progress": {
-      "type": "string",
-      "description": "AI-maintained concise summary of verified current progress."
-    },
-    "blockers": {
-      "type": "string",
-      "description": "Current blockers or risks; empty when none are known."
-    },
-    "decisions": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Durable feature-level decisions."
-    },
-    "changedFiles": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Relevant files changed for this feature."
-    }
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
+    "title": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["planned", "active", "blocked", "completed", "cancelled"] },
+    "created": { "type": "string" },
+    "updated": { "type": "string" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "scope": { "type": "array", "items": { "type": "string" } },
+    "related_modules": { "type": "array", "items": { "type": "string" } },
+    "related_features": { "type": "array", "items": { "type": "string" } },
+    "keywords": { "type": "array", "items": { "type": "string" } },
+    "dependencies": { "type": "array", "items": { "type": "string" } },
+    "impacts": { "type": "array", "items": { "type": "string" } },
+    "decisions": { "type": "array", "items": { "type": "string" } },
+    "jira_tickets": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*-[0-9]+$" }, "uniqueItems": true }
   },
-  "additionalProperties": false
+  "additionalProperties": true
 }

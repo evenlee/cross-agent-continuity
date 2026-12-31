@@ -1,112 +1,109 @@
-# Cross-Agent Continuity
+# Cross-Agent Continuity (CAC)
 
-Local-first, AI-assisted continuity for coding work across agents, sessions, and machines.
-
-**Version: v0.1.2** — supports Claude Code and GitHub Copilot instruction integrations.
+Cross-Agent Continuity (CAC) is a local-first, model-independent continuity layer for AI coding agents. It preserves durable Feature knowledge and current development state across conversations, agents, and developers.
 
 ## Design principles
 
-- **AI understands; CLI persists.** The active coding agent summarizes work and decides which context records need updates. CAC CLI validates and stores structured records; it does not call an AI model.
-- **Reuse existing project context.** Prefer existing `AGENTS.md`, `CLAUDE.md`, `README.md`, architecture docs, manifests, and configuration. `.continuity/PROJECT.md` is optional and should contain only durable facts not already documented.
-- **Feature state is current aggregate state.** A Feature record tracks progress, blockers, decisions, changed files, tasks, ownership, and handoffs.
-- **Checkpoints are append-only history.** Each save creates a new checkpoint; it never replaces prior Session records.
-- **Manual Git sync.** `save` never commits, pulls, or pushes.
-- **Local-first.** No hosted service, account, or database is required.
+- **Feature is the unit of continuity:** one Feature owns its durable knowledge and current Development State.
+- **Discover globally, load selectively:** read a lightweight Feature Index, then load only relevant Feature documents.
+- **Sessions are conversation history:** each AI development conversation can create an append-only Session record; Feature state remains authoritative.
+- **AI reasons, CLI persists:** agents maintain knowledge; CAC validates and safely writes Markdown.
+- **Git-native collaboration:** different Feature files can be developed and merged independently.
+- **No global project state:** no required `STATE.md`, no stream directory, and no migration workflow.
+- **No implicit Git operations:** CAC never commits, pulls, or pushes during save.
 
 ## Requirements
 
-- Node.js 20+
-- Git recommended for branch and working-tree metadata
+- Node.js 20 or newer
+- Git (optional, recommended)
 
 ## Quick start
 
 ```bash
-node src/cli.js install
-node src/cli.js init                 # creates STATE.md; PROJECT.md is optional
-# Optional legacy project-background template:
-node src/cli.js init --project-doc
+npm install -g cross-agent-continuity
+cac install
+cd /path/to/your/project
+cac init
 ```
 
-In Claude Code or a Copilot surface with the CAC instructions available, ask the agent to resume or save progress. The agent should update relevant Feature state first, then run `cac save` with AI-generated checkpoint fields.
-
-Manual CLI usage remains supported:
-
-```bash
-cac save --summary "Implementing login flow" --done "Added token validation" --next "Add refresh-token tests" --blocker "None"
-cac resume
-cac sync status
-```
+`cac init` creates `features/INDEX.md`, `sessions/`, and `config.json`. `PROJECT.md` is optional and is not created by default. If old v0.2 `STATE.md` or `checkpoints/` files are detected, CAC warns but does not migrate or delete them. For a clean start, remove the old `.continuity/` directory, run `cac init`, and ask the agent to initialize Feature Knowledge from the current project.
 
 ## Commands
 
-| Command | Purpose |
-|---|---|
-| `install [--agent all]` | Install CLI and supported agent instructions |
-| `init [--project-doc]` | Initialize `.continuity/`; optionally create a `PROJECT.md` template |
-| `save --summary ... [--feature ID]` | Create an append-only checkpoint, local metadata snapshot, and refresh `STATE.md` |
-| `resume` | Print available state, latest checkpoint, and Feature summaries |
-| `recover [--id ...]` | Inspect local metadata; does not restore source files |
-| `feature list/create/show/update` | Manage Feature state; update supports `--progress`, `--blocker`, `--decision`, and `--files` |
-| `task add/update` | Manage task ownership and status within a Feature |
-| `handoff` | Record task ownership transfer and Git metadata |
-| `status` | Show continuity and Git status |
-| `sync status/commit/pull/push` | Explicitly inspect or synchronize continuity records |
-| `doctor` | Diagnose Node, Git, agents, and project initialization |
+```text
+cac install [--agent all|claude-code,github-copilot] [--scope user]
+cac init [--project-doc]
+cac feature list
+cac feature show --id FEATURE_ID
+cac feature save --file /path/to/feature-draft.md
+cac resume [--feature FEATURE_ID]
+cac session save --feature FEATURE_ID --summary "..." [--done "..."] [--next "..."] [--blocker "..."]
+cac status
+cac recover [--id SESSION_ID]
+cac sync status|commit|pull|push
+cac doctor
+```
 
 ## Storage layout
 
 ```text
 .continuity/
-├── STATE.md                 # concise project-wide current work state
-├── PROJECT.md               # optional durable context; not generated by default
+├── PROJECT.md               # Optional project background
 ├── config.json
-├── checkpoints/             # append-only Session history
-│   └── <timestamp>.md
-└── features/                # current aggregate Feature state
-    └── <feature-id>.json
+├── features/
+│   ├── INDEX.md             # Lightweight global discovery catalog
+│   ├── payment.md           # Durable Knowledge + current Development State
+│   └── authentication.md
+└── sessions/
+    ├── <UTC-timestamp>-<feature-slug>-<random-id>.md
+    └── ...
 ```
 
-Machine-local technical metadata is stored under `~/.cross-agent-continuity/local/<project-key>/`; it is not a source-code backup.
+Local technical metadata snapshots are stored outside the repository under `~/.cross-agent-continuity/local/`.
 
-## AI context maintenance workflow
+## Feature Knowledge and Development State
 
-When asked to save progress, the agent:
+Each Feature Markdown file is the source of truth for both durable knowledge and its current development state. Required frontmatter: `id`, `title`, and `status`. Recommended metadata: `scope`, `related_modules`, `related_features`, `keywords`, `dependencies`, `impacts`, `decisions`, and `jira_tickets`. Array values use JSON-style YAML arrays.
 
-1. Reviews the current conversation and relevant verified project evidence.
-2. Identifies whether the work belongs to an existing Feature. It does not create Features for every small task or checkpoint.
-3. Updates the relevant Feature with verified progress, blockers, durable decisions, changed files, and task statuses using `cac feature update` / `cac task update`.
-4. Generates Summary, Done, Next, and Blocker and calls `cac save`, optionally with `--feature ID`.
-5. Updates optional `PROJECT.md` only when durable project context materially changes and no existing canonical document owns that information.
+Recommended body sections:
 
-The CLI refreshes `STATE.md` after each save and includes open Feature summaries. It does not rewrite Feature records itself; the AI agent uses explicit Feature commands. Claude Code Skill and GitHub Copilot instructions describe the same workflow.
+- Overview
+- Knowledge: business rules, architecture, dependencies, decisions, constraints, known limitations
+- Development State: current objective, completed work, next steps, blockers, acceptance criteria
 
-## Feature example
+Knowledge is retained; Development State is updated rather than appended indefinitely. Completed Features remain in the Index and can be loaded when future work affects them.
+
+`cac feature save` validates and atomically persists a Feature document, preserves its original `created` timestamp, increments `revision`, and regenerates the managed section of `features/INDEX.md`. The AI agent is responsible for reasoning about and drafting the full document.
+
+## Feature IDs and JIRA
+
+The AI agent generates Feature slugs automatically. When the user supplies a JIRA issue key such as `ABC-123`, use `abc-123` as the Feature ID only when that issue represents an independently trackable Feature. Related issues can be listed in `jira_tickets` on one Feature; a JIRA ticket is not automatically a separate Feature. CAC does not assume a particular JIRA project key.
+
+## Discovery and resumption
+
+Before work, the agent reads only `features/INDEX.md`, matches the task against Feature titles, scope, keywords, modules, dependencies, and code paths, then loads only relevant Feature files. Related Features are loaded on demand; the relationship graph is not recursively loaded by default.
+
+- `cac resume` shows optional `PROJECT.md` and the Feature Index without loading Feature documents or choosing a global latest Session. Identify the relevant Feature, then use `cac resume --feature FEATURE_ID`.
+- `cac resume --feature FEATURE_ID` shows the selected Feature and its latest Session.
+
+## Sessions
+
+A Session represents one AI development conversation. At session end or a meaningful milestone, the agent should first update the Feature's Development State and save it with `cac feature save`, then write a Session record:
 
 ```bash
-cac feature create --id checkout-v2 --title "Checkout v2" --owner "Feature Owner" --goal "Deliver checkout" --acceptance $'Payment succeeds\nReceipt is generated' --next "Review API"
-cac feature update --id checkout-v2 --status active --progress "API implemented" --blocker "None" --decision "Use provider tokenization" --files "src/api.js,tests/api.test.js" --next "Add integration tests"
-cac task add --feature checkout-v2 --id api --title "Checkout API" --owner "Agent A"
-cac task update --feature checkout-v2 --id api --status in_progress --next "Add integration tests"
-cac save --summary "Checkout API implementation" --done "API endpoint added" --next "Add integration tests" --blocker "None" --feature checkout-v2
+cac session save --feature payment --summary "Implemented refund endpoint" --done "Added endpoint and unit tests" --next "Add integration tests" --blocker "None"
 ```
 
-Feature statuses: `planned`, `active`, `blocked`, `completed`, `cancelled`. Task statuses: `todo`, `in_progress`, `blocked`, `done`.
+Sessions are historical references; the latest Feature Development State is authoritative. Session filenames include a UTC timestamp precise to seconds, the Feature slug, and a random suffix, e.g. `20261231T025230Z-payment-refund-a3f91c2b.md`. `cac session save` does not update Feature Knowledge itself.
+
+## Multi-developer collaboration
+
+Different developers working on different Features update different files, minimizing Git conflicts. The Index changes only when Feature discovery metadata changes. Developers working on the same Feature share its Development State and resolve normal Git conflicts. Session files are uniquely named and append-only. No per-developer stream or global project state is needed.
 
 ## Safety and limitations
 
-- Never store credentials, tokens, private keys, or `.env` values in continuity records.
-- `cac save` and Feature updates do not commit, pull, or push.
-- Feature locks serialize updates only on the same filesystem; different machines can still create Git conflicts.
-- Handoffs record responsibility and metadata; they do not transfer files, uncommitted changes, or sessions.
-- `recover` is read-only. It does not restore code, reset Git, or reconstruct lost conversation history.
-- Copilot instruction discovery varies by Copilot surface; successful installation does not guarantee automatic activation in every client.
-
-## Development
-
-```bash
-npm test
-node src/cli.js --version
-node src/cli.js help
-```
-
-MIT License.
+- CAC does not call an AI model; the active agent performs reasoning and drafting.
+- Feature locks serialize writes on the same filesystem; they are not distributed locks across machines.
+- Technical snapshots contain Git metadata, not source contents.
+- Never store credentials, tokens, private keys, or `.env` values.
+- Git operations are manual and explicit.

@@ -1,143 +1,156 @@
 ---
-name: cross-agent-continuity
-description: Maintain project-wide knowledge and session continuity across AI coding agents using CAC.
+name: continuity
+description: Maintain feature-based project knowledge and session continuity across AI coding agents using CAC.
 ---
 
 # Cross-Agent Continuity (CAC)
 
 When working in a repository containing `.continuity/`, follow this protocol. CAC is local-first and model-independent: the AI agent reasons about project knowledge; the CLI validates and persists it.
 
-## Core principle: Local Development, Global Knowledge
+## Core principle: Feature is the unit of continuity
 
-Work may be scoped to one folder or module, but project knowledge is global. A Feature is a coherent unit of work and may span multiple folders. Do not create a separate `.continuity/` directory inside a subfolder.
+A Feature is the unit of development, durable knowledge, current development state, and resumption. Development may be scoped to folders or modules, while a Feature can span multiple folders. Never create a separate `.continuity/` directory inside a subfolder.
 
 ## Context model
 
-- `.continuity/STATE.md` is required and contains the concise project-wide current state.
-- `.continuity/PROJECT.md` is optional. Reuse existing `README.md`, `AGENTS.md`, `CLAUDE.md`, architecture docs, and manifests. Create or update `PROJECT.md` only when durable project context is missing from canonical docs.
-- `.continuity/features/<id>.md` contains durable Feature knowledge: scope, related modules, dependencies, impacts, decisions, status, and current progress.
-- `.continuity/checkpoints/*.md` are append-only session handoffs, not the sole source of Feature knowledge.
-- Local technical snapshots live outside the repository.
-- There is no required index or archive. Discover Features by scanning `.continuity/features/`; completed Features remain there.
+- `.continuity/PROJECT.md` is optional. Reuse canonical project docs such as README, AGENTS.md, CLAUDE.md, and architecture docs. Do not create PROJECT.md unless durable project context is missing.
+- `.continuity/features/INDEX.md` is a lightweight global discovery catalog. It contains Feature IDs, filenames, scope, keywords, status, and relationships—not full Feature knowledge or session history.
+- `.continuity/features/<id>.md` is the source of truth for one Feature. It contains durable Feature Knowledge and that Feature's current Development State together.
+- `.continuity/sessions/*.md` are append-only records of individual AI development conversations. They are historical references, not the authoritative current state.
+- Technical snapshots live outside the repository under the CAC user directory.
+- There is no global `STATE.md`, no `stream/` directory, and no migration workflow.
 
-## Resume
+## Initial Feature setup
 
-1. Run `cac resume` and `cac status`.
-2. Read `STATE.md`, the latest checkpoint, and relevant Feature documents. Read only related canonical project docs as needed.
-3. Run `cac feature list`, then `cac feature show --id FEATURE_ID` for relevant Features.
-4. Verify actual code, Git state, and tests. Continuity records are context, not proof that code exists.
-5. Inspect only files relevant to the next action; do not rescan the whole repository by default.
+When `.continuity/features/INDEX.md` has no Feature entries, this is a first-time knowledge setup, not a migration. Inspect canonical project documentation and the codebase to identify the major, coherent Features that actually exist. Create concise Feature documents and let `cac feature save` build the Index. Record only verified architecture, behavior, dependencies, and decisions. Do not invent historical work, owners, blockers, or next steps; mark uncertain details explicitly. Do not create a Feature for every folder or class. If old v0.2 `STATE.md` or `checkpoints/` files exist, do not migrate or rely on them; CAC 0.3.0 intentionally starts with the Feature-first model.
 
-## Feature lifecycle — agent-managed
+## Feature Knowledge Discovery
 
-The user should not have to run Feature lifecycle commands or manually manage Feature records. The AI agent decides when a coherent, independently trackable deliverable deserves a Feature, finds an existing Feature to update, and maintains its content. Do not create a Feature for every small task, bug fix, or ordinary checkpoint.
+Before starting or resuming development:
 
-- Create a Feature when work is independently trackable or the user asks for Feature tracking.
-- Reuse an existing Feature when the work belongs to it; avoid duplicates.
-- Update the Feature when scope, related modules, dependencies, impacts, decisions, progress, blockers, or status materially change.
-- A Feature can span multiple folders. `scope` is the actual implementation scope; `related_modules` records connected modules.
-- Separate impacts into **Confirmed**, **Potential**, and **Unverified**. Never present inferred impact as confirmed fact.
-- Valid statuses: `planned`, `active`, `blocked`, `completed`, `cancelled`. Do not mark completed until acceptance criteria are verified.
-- Completed Features stay in `features/`; do not archive or move them.
+1. Understand the task and identify its business concepts, requested behavior, and likely code areas.
+2. Read `features/INDEX.md` only. Do not load every Feature document.
+3. Match the task against Feature titles, scope, keywords, related modules, dependencies, and status. Use code paths and existing task context as additional signals.
+4. Load only the most relevant Feature document(s). Start with direct matches; follow related Feature links only when the task or implementation requires them. Do not recursively load the entire relationship graph.
+5. If no Feature matches, continue without loading unrelated Feature Knowledge. Create a Feature only when the work is a coherent, independently trackable deliverable.
+6. If a relevant dependency or impact is discovered during development, load that Feature on demand and update relationship metadata when confirmed.
+7. A completed Feature remains discoverable and may be relevant to future changes. `completed` does not mean obsolete.
 
-### When to maintain Feature knowledge
+`cac resume` displays the optional project context, Feature Index, and latest Session reference; it does not load all Features. To resume a known Feature, use `cac resume --feature FEATURE_ID`, then verify the actual code, Git state, and tests.
 
-Feature maintenance is proactive. Do not wait for the user to say "update the Feature".
+## Feature document structure
 
-1. **Before implementation:** identify the relevant Feature. Reuse an existing Feature when possible. Create one only for a distinct, independently trackable deliverable.
-2. **During implementation:** update the Feature when scope, related modules, dependencies, impacts, important decisions, progress, blockers, or status materially change. Do not defer known important updates until session end.
-3. **At meaningful milestones:** record completed work and verified test evidence. Do not mark acceptance criteria complete without verification.
-4. **Before ending or handing off a session:** review the work and check whether durable Feature knowledge is missing. Update the Feature if needed, then save the checkpoint separately.
+Each Feature document combines long-lived knowledge with its current Development State. Use a small frontmatter block with required `id`, `title`, and `status`; arrays use JSON-style YAML values.
 
-Do not update a Feature for every file edit, trivial refactor, or routine checkpoint. Keep session handoff details in checkpoints and durable implementation knowledge in Features. A bug fix normally updates the affected existing Feature; create a separate Feature only when it is a distinct deliverable.
+Recommended frontmatter:
 
-These are event-driven checks while the agent is working, not background monitoring. If the agent was not present for a change, inspect available evidence instead of assuming what changed.
+```yaml
+---
+id: payment
+title: Payment Processing
+status: active
+scope: ["src/payments/"]
+related_modules: ["src/orders/"]
+related_features: ["order-management"]
+keywords: ["payment", "refund", "transaction", "Shift4"]
+dependencies: ["order-management"]
+impacts: ["Confirmed: refund response updates payment state"]
+decisions: ["Use the existing provider abstraction"]
+---
+```
 
-### Persisting a Feature
-
-1. Draft the complete Feature Markdown in a temporary file. The frontmatter must contain `id`, `title`, and `status`; arrays use JSON-style YAML values. Include the remaining metadata fields shown below.
-2. Run `cac feature save --file /absolute/or/project-relative/path/to/draft.md`. The CLI validates the document and atomically creates or updates `.continuity/features/<id>.md`, preserving the original `created` date and incrementing `revision`.
-3. Confirm the CLI reports success. Never claim a Feature was saved if validation or persistence failed.
-
-Example Feature document:
+Recommended body sections:
 
 ```markdown
----
-id: FEAT-001
-title: Payment API Refactor
-status: active
-scope: ["backend/payments/"]
-related_modules: ["frontend/checkout/", "backend/orders/"]
-dependencies: ["FEAT-002"]
-impacts: ["Confirmed: payment response contract changes", "Potential: checkout mapping may need updates", "Unverified: order transition compatibility"]
-decisions: ["Keep the existing authentication mechanism"]
-progress: "Payment endpoint refactor implemented; tests pending."
-blockers: "None"
-next_action: "Update checkout response mapping."
----
+# Payment Processing
 
-# Summary
-Refactor the payment API while preserving compatibility where required.
+## Overview
+What this Feature owns and why it exists.
 
-## Scope
-- `backend/payments/`
+## Knowledge
+### Business Rules
+### Architecture and Implementation
+### Dependencies and Integrations
+### Technical Decisions
+### Constraints and Known Limitations
 
-## Related Modules
-- `frontend/checkout/`
-- `backend/orders/`
-
-## Dependencies
-- FEAT-002
-
-## Impacts
-### Confirmed
-- Payment response contract changes.
-### Potential
-- Checkout mapping may need updates.
-### Unverified
-- Order transition compatibility.
-
-## Decisions
-- Keep the existing authentication mechanism.
-
-## Acceptance Criteria
-- [ ] ...
-
-## Completed
-- ...
-
-## Next Steps
-- Update checkout response mapping.
-
-## Blockers
-- None
+## Development State
+### Current Objective
+### Completed
+### Next Steps
+### Blockers
+### Acceptance Criteria
 ```
 
-`cac feature list` and `cac feature show --id FEATURE_ID` are read-only discovery commands. Do not use legacy `feature create/update` for new Markdown Features. Existing v0.1 JSON Features remain readable for backward compatibility. They can continue to use the legacy JSON update/task/handoff commands; do not silently rewrite or delete them. New Features must use Markdown.
+Knowledge is durable and should be retained. Development State is current and should be rewritten as work progresses; do not append every session's progress indefinitely. When a Feature is completed, clear stale next steps and blockers while preserving useful knowledge and verified completion criteria. Reopen it if later work changes it.
 
-## Save — AI context management
+## Feature identity and JIRA ticket handling
 
-When the user says “save progress”, “checkpoint”, “wrap up”, or asks to end the session, proactively perform this workflow. The user should not have to compose checkpoint fields.
+- The Feature ID is a stable slug and the Feature filename is `.continuity/features/<id>.md`.
+- The AI agent generates the slug automatically; users do not need to provide one.
+- If the user provides a clear JIRA issue key (for example `ABC-123`), use its lowercase form (`abc-123`) as the Feature ID when that issue represents a coherent, independently trackable Feature and no existing Feature already owns the work.
+- Do not assume any JIRA project key or prefix. Recognize the actual key supplied by the user.
+- If multiple JIRA issues belong to one Feature, use one primary issue key as the Feature ID and record all known keys in `jira_tickets`. Do not create one Feature per ticket automatically.
+- If a JIRA issue is a subtask, bug, or follow-up within an existing Feature, reuse that Feature ID and add the issue key to `jira_tickets`.
+- Before creating a Feature, inspect the Index and reuse an existing Feature when the task belongs to it. A changed title must not change an established Feature ID.
+- Without a suitable JIRA key, generate a concise lowercase kebab-case slug from the Feature's meaning (for example `payment-refund`). Resolve collisions by checking existing Feature IDs and choosing a distinct stable slug.
 
-1. Review the current conversation and verified evidence: relevant diffs, `git status --short --branch`, tests actually run, `STATE.md`, and relevant Feature knowledge. Inspect only files needed.
-2. Decide whether Feature knowledge materially changed. If so, create/update the complete Feature Markdown using the workflow above.
-3. Generate concise checkpoint fields from verified facts: Summary, Done, Next, Blocker. Include relevant changed paths, decisions, Feature IDs, exact tests, and risks. Never invent facts.
-4. Save the checkpoint:
+## Maintaining Feature Knowledge
+
+The agent owns Feature knowledge maintenance; users should not have to maintain the Index manually.
+
+- Reuse and update an existing Feature when work belongs to it; avoid duplicates.
+- Create a Feature only for a coherent, independently trackable deliverable.
+- Update the Development State when the objective, completed work, next steps, blockers, or status materially changes.
+- Update scope, keywords, related modules, dependencies, impacts, and decisions when the durable understanding changes.
+- Keep the Index concise and aligned with Feature metadata. `cac feature save` regenerates the managed Index section automatically.
+- Distinguish Confirmed, Potential, and Unverified impacts. Never present inferred impact as confirmed.
+- Valid statuses: `planned`, `active`, `blocked`, `completed`, `cancelled`. Verify acceptance criteria before marking completed.
+
+### Proactive maintenance triggers
+
+Feature maintenance is proactive. Do not wait for the user to explicitly request a Feature update.
+
+1. **Before implementation:** identify the relevant Feature and reuse it when possible. Create a Feature only for a distinct, independently trackable deliverable.
+2. **During implementation:** update the Feature when scope, related modules, dependencies, impacts, important decisions, progress, blockers, or status materially change. Do not defer known important updates until session end.
+3. **At meaningful milestones:** record completed work and verified test evidence. Do not mark acceptance criteria complete without verification.
+4. **Before ending or handing off a session:** review the work and check whether durable Feature knowledge or the current Development State is missing or stale. Update and persist the Feature first; save the Session separately afterward.
+
+Avoid updating a Feature for every file edit, trivial refactor, or routine Session save. Keep session-specific handoff details in Session records and durable implementation knowledge plus current state in the Feature. A bug fix normally updates the affected existing Feature; create a separate Feature only when it is a distinct, independently trackable deliverable.
+
+These are event-driven checks while the agent is working, not background monitoring. If the agent was not present for a change, inspect available evidence such as diffs, tests, and Git history instead of assuming what changed. Record uncertainty rather than inventing progress or decisions.
+
+To persist a Feature, draft the complete Markdown document in a temporary file and run:
 
 ```bash
-cac save --summary "AI-generated summary" --done "AI-generated completed work" --next "AI-generated next action" --blocker "None or actual blockers" --feature FEATURE_ID
+cac feature save --file /absolute/or/project-relative/path/to/draft.md
 ```
 
-Omit `--feature` when no Feature applies. `cac save` refreshes `STATE.md` from the latest checkpoint and active Feature summaries. It does not reason about or rewrite Feature records.
-5. Update optional `PROJECT.md` only when durable project context materially changed and no canonical project doc already owns that information.
-6. Confirm all commands succeeded. Never claim success if a command failed.
+The CLI validates the document, atomically persists `.continuity/features/<id>.md`, preserves the original creation date, increments the revision, and updates `features/INDEX.md`. Confirm success before claiming it was saved.
 
-## Handoff and safety
+## Session records
 
-Before handing work to another contributor, save a checkpoint and record a handoff only for a legacy v0.1 JSON Feature if needed. Feature Markdown is the current v0.2 knowledge format; handoff details can be recorded in its body and checkpoint.
+A Session is one AI development conversation, not the Feature's current state. At meaningful milestones, before context compaction/session end, or when the user asks to save:
 
-- Never store credentials, tokens, private keys, or `.env` values.
-- `cac save` and Feature persistence do not commit, pull, or push.
-- Only run `cac sync commit|pull|push` when the user explicitly asks.
-- `cac recover` is read-only metadata inspection, not source restoration.
-- Never overwrite user-authored project docs or perform destructive Git operations.
+1. Verify the current work from the conversation, relevant diffs, Git status, and tests actually run.
+2. Update the relevant Feature document's Development State first using `cac feature save`.
+3. Create a concise session summary with Summary, Completed, Next Steps, and Blockers. Include the Feature ID.
+4. Save the session:
+
+```bash
+cac session save --feature FEATURE_ID --summary "AI-generated summary" --done "Verified completed work" --next "Next action" --blocker "None or actual blocker"
+```
+
+`cac session save` creates an append-only record in `.continuity/sessions/` and a local technical metadata snapshot. The filename is `<UTC-YYYYMMDDTHHmmssZ>-<feature-slug>-<random-id>.md`; timestamp precision is one second and the random suffix prevents same-second collisions. It does not update Feature Knowledge; the agent must save the Feature first. Do not save secrets, credentials, tokens, private keys, or `.env` values.
+
+## Multi-developer collaboration
+
+- Different developers working on different Features update different Feature files; Git can merge these independently.
+- The Feature Index is generated from Feature metadata and should change only when a Feature is created or its discovery metadata changes.
+- If multiple developers work on the same Feature, its Development State is shared. Resolve ordinary Git conflicts; do not introduce per-developer streams or duplicate global state.
+- Session records are append-only and named uniquely, so different sessions normally add separate files.
+- CAC never commits, pulls, or pushes as a side effect of save. Only run `cac sync` when explicitly requested.
+
+## Safety and verification
+
+Continuity records are context, not proof that code exists. Verify implementation, tests, and Git state. Never overwrite user-authored project docs or perform destructive Git operations. `cac recover` is read-only metadata inspection and does not restore source files.

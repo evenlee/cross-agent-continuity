@@ -1,16 +1,18 @@
 # Changelog
 
-## 0.1.2
+## 0.3.0
 
-- Made `.continuity/PROJECT.md` optional; `cac init --project-doc` creates the legacy structured template on demand.
-- Reused existing project documentation instead of requiring duplicated project context.
-- Extended Feature records with AI-maintained progress, blockers, durable decisions, and changed-file summaries.
-- Added active Feature summaries to `STATE.md` after each checkpoint save.
-- Added optional `--feature` checkpoint association and safer guidance for AI agents to update Feature state before saving.
-- Updated Claude Code and GitHub Copilot instructions with a shared context-maintenance workflow.
-- Preserved existing checkpoint fields, Feature schema version 1, and manual CLI usage.
+- Adopt Feature as the unit of development continuity, combining durable Knowledge and current Development State in each Feature document.
+- Add a lightweight, automatically maintained `features/INDEX.md` and selective Feature Knowledge Discovery.
+- Replace semantic checkpoints with append-only per-conversation Session records under `sessions/`.
+- Add Feature-specific resume with `cac resume --feature FEATURE_ID`.
+- Remove global `STATE.md`, legacy JSON Feature/task/handoff workflows, and migration support.
+- Keep `PROJECT.md` optional and preserve independent per-Feature Git collaboration.
+- Generate Session filenames with a second-precision UTC timestamp, Feature slug, and random suffix.
+- Add JIRA ticket metadata and agent rules for JIRA-backed Feature IDs without assuming a project key.
+- Stop selecting a project-wide latest Session during generic `cac resume`; resume Sessions only in the context of a selected Feature.
+- Strengthen Claude Code and GitHub Copilot instructions with proactive, event-driven Feature maintenance, evidence-based milestone updates, and Feature-before-Session handoff ordering.
 
-## 0.1.1
+## 0.2.0
 
-- Added structured `PROJECT.md` initialization template.
-- Added AI-generated checkpoint workflow to Claude Code and GitHub Copilot instructions.
+- Markdown Feature knowledge and AI-generated checkpoint workflows.
