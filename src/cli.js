@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { install as installPackage } from './installer.js';
 
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = homedir();
 const GLOBAL = path.join(HOME, '.cross-agent-continuity');
@@ -17,7 +17,12 @@ const sub = args[0];
 const value = (flag, fallback = '') => { const i = args.indexOf(flag); return i >= 0 ? (args[i + 1] ?? fallback) : fallback; };
 const has = flag => args.includes(flag);
 const now = () => new Date().toISOString();
-const stamp = featureId => `${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')}-${featureId.toLowerCase()}-${crypto.randomBytes(4).toString('hex')}`;
+const sessionIds = (featureId, jira = '') => {
+  const timestamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const random = crypto.randomBytes(4).toString('hex');
+  const ticket = jira ? `-${jira.toUpperCase()}` : '';
+  return { id: `${timestamp}-${featureId.toLowerCase()}-${random}`, filename: `${timestamp}-${featureId.toLowerCase()}${ticket}-${random}` };
+};
 async function exists(p) { try { await fs.access(p); return true; } catch { return false; } }
 async function ensureDir(p) { await fs.mkdir(p, { recursive: true }); }
 async function writeIfMissing(p, content) { if (await exists(p)) return false; await ensureDir(path.dirname(p)); await fs.writeFile(p, content, 'utf8'); return true; }
@@ -45,9 +50,6 @@ async function installCommand() {
   console.log(`Cross-Agent Continuity ${VERSION} installed at ${GLOBAL}`);
   console.log(`Installed integrations: ${result.agents.map(id => labels[id] || id).join(', ')}`);
   console.log(`Detected before installation: ${detected.map(agent => agent.label).join(', ') || 'none'}`);
-  if (result.agents.includes('github-copilot')) {
-    console.log(`GitHub Copilot Skill: ${path.join(HOME, '.copilot', 'skills', 'continuity', 'SKILL.md')}`);
-  }
   console.log('\nCommand launchers:'); for (const launcher of result.launchers) console.log(`  ${launcher}`);
   console.log('');
   if (!pathEntries.includes(path.resolve(result.binDir))) console.log(`PATH status: ${result.binDir} is not in PATH. Add it to your shell PATH.`);
@@ -58,7 +60,7 @@ async function init() {
   const root = projectRoot(), dir = path.join(root, '.continuity');
   await ensureDir(featureDir(root)); await ensureDir(sessionDir(root)); await ensureDir(localProjectDir(root));
   const project = `# Project Overview\n\nDescribe durable project context only when it is not already covered by canonical project documentation. This file is optional.\n\n## Purpose\n\n## Architecture\n\n## Tech Stack\n\n## Constraints and Decisions\n`;
-  const index = `# Feature Index\n\nA lightweight discovery catalog. Keep entries concise; detailed knowledge and current development state belong in each Feature file. Completed Features remain discoverable.\n\n<!-- CAC:FEATURES:START -->\n<!-- CAC:FEATURES:END -->\n`;
+  const index = `# Feature Index\n\nA lightweight discovery catalog. Keep entries concise; durable knowledge and completed development history belong in each Feature file. Completed Features remain discoverable.\n\n<!-- CAC:FEATURES:START -->\n<!-- CAC:FEATURES:END -->\n`;
   const config = { version: 3, storage: { knowledge: 'project', technical: 'local' }, gitSync: 'manual', createdAt: now() };
   const created = [];
   if (has('--project-doc') && await writeIfMissing(path.join(dir, 'PROJECT.md'), project)) created.push('PROJECT.md');
@@ -98,18 +100,17 @@ function parseFeatureMarkdown(content) {
   for (const key of ['id', 'title', 'status']) if (typeof meta[key] !== 'string' || !meta[key].trim()) throw new Error(`Feature frontmatter requires ${key}.`);
   validateId(meta.id, 'Feature ID');
   if (!new Set(['planned', 'active', 'blocked', 'completed', 'cancelled']).has(meta.status)) throw new Error('Invalid Feature status. Use planned, active, blocked, completed, or cancelled.');
-  for (const key of ['scope', 'related_modules', 'related_features', 'keywords', 'dependencies', 'impacts', 'decisions', 'jira_tickets']) {
+  for (const key of ['scope', 'related_modules', 'related_features', 'keywords', 'dependencies', 'impacts', 'decisions']) {
     if (meta[key] === undefined) meta[key] = [];
     if (!Array.isArray(meta[key])) throw new Error(`Feature frontmatter ${key} must be a JSON-style YAML array.`);
   }
   if (!body) throw new Error('Feature document body cannot be empty.');
-  for (const ticket of meta.jira_tickets) if (typeof ticket !== 'string' || !/^[A-Z][A-Z0-9]*-\d+$/i.test(ticket)) throw new Error(`Invalid JIRA ticket number: ${ticket}`);
   return { ...meta, body };
 }
 function renderFeatureMarkdown(f) {
-  const fields = ['id', 'title', 'status', 'created', 'updated', 'revision', 'scope', 'related_modules', 'related_features', 'keywords', 'dependencies', 'impacts', 'decisions', 'jira_tickets'];
+  const fields = ['id', 'title', 'status', 'created', 'updated', 'revision', 'scope', 'related_modules', 'related_features', 'keywords', 'dependencies', 'impacts', 'decisions'];
   const lines = ['---'];
-  for (const key of fields) { const v = f[key] ?? (['scope', 'related_modules', 'related_features', 'keywords', 'dependencies', 'impacts', 'decisions', 'jira_tickets'].includes(key) ? [] : ''); lines.push(`${key}: ${Array.isArray(v) ? JSON.stringify(v) : String(v)}`); }
+  for (const key of fields) { const v = f[key] ?? (['scope', 'related_modules', 'related_features', 'keywords', 'dependencies', 'impacts', 'decisions'].includes(key) ? [] : ''); lines.push(`${key}: ${Array.isArray(v) ? JSON.stringify(v) : String(v)}`); }
   lines.push('---', '', f.body.trim(), ''); return lines.join('\n');
 }
 async function readFeature(id, root = projectRoot()) {
@@ -132,8 +133,7 @@ async function regenerateIndex(root = projectRoot()) {
       const scope = f.scope.length ? f.scope.join(', ') : 'Not specified';
       const keywords = f.keywords.length ? f.keywords.join(', ') : '';
       const related = [...new Set([...(f.related_features || []), ...(f.dependencies || [])])];
-      const tickets = (f.jira_tickets || []).length ? `\n- JIRA: ${f.jira_tickets.join(', ')}` : '';
-      entries.push(`## ${f.title}\n- ID: ${f.id}\n- File: ${name}\n- Status: ${f.status}\n- Scope: ${scope}${keywords ? `\n- Keywords: ${keywords}` : ''}${related.length ? `\n- Related: ${related.join(', ')}` : ''}${tickets}`);
+      entries.push(`## ${f.title}\n- ID: ${f.id}\n- File: ${name}\n- Status: ${f.status}\n- Scope: ${scope}${keywords ? `\n- Keywords: ${keywords}` : ''}${related.length ? `\n- Related: ${related.join(', ')}` : ''}`);
     } catch (error) { entries.push(`## ${name}\n- Warning: invalid Feature document (${error.message})`); }
   }
   const current = await exists(indexFile) ? await fs.readFile(indexFile, 'utf8') : '# Feature Index\n\n<!-- CAC:FEATURES:START -->\n<!-- CAC:FEATURES:END -->\n';
@@ -150,7 +150,6 @@ async function featureCommand() {
     if (action === 'save') {
       const source = requiredFlag('--file'), incoming = parseFeatureMarkdown(await fs.readFile(path.resolve(root, source), 'utf8'));
       incoming.id = incoming.id.toLowerCase();
-      incoming.jira_tickets = [...new Set((incoming.jira_tickets || []).map(ticket => ticket.toUpperCase()))];
       await withFeatureLock(incoming.id, async () => {
         const file = path.join(featureDir(root), `${incoming.id}.md`);
         const previous = await exists(file) ? parseFeatureMarkdown(await fs.readFile(file, 'utf8')) : null;
@@ -181,15 +180,18 @@ async function save() {
   const feature = validateId(requiredFlag('--feature'), 'Feature ID');
   try { await readFeature(feature, root); } catch (error) { console.error(error.message); process.exitCode = 1; return; }
   const summary = value('--summary'), done = value('--done'), next = value('--next'), blocker = value('--blocker', 'None reported');
+  const jira = value('--jira').trim().toUpperCase();
+  if (jira && !/^[A-Z][A-Z0-9]*-\d+$/.test(jira)) { console.error('Invalid JIRA ticket number. Expected a key such as ABC-123.'); process.exitCode = 1; return; }
   if (!summary && !done && !next && !has('--blocker')) { console.error('Provide at least one of --summary, --done, --next, or --blocker.'); process.exitCode = 1; return; }
-  const id = stamp(feature), createdAt = now(), snapshot = { schemaVersion: 2, id, createdAt, projectRoot: root, git: await gitSnapshot(root), note: summary, featureId: feature };
+  const { id, filename } = sessionIds(feature, jira), createdAt = now(), snapshot = { schemaVersion: 2, id, createdAt, projectRoot: root, git: await gitSnapshot(root), note: summary, featureId: feature };
   const localDir = path.join(localProjectDir(root), 'sessions'); await ensureDir(localDir);
   await fs.writeFile(path.join(localDir, `${id}.json`), JSON.stringify(snapshot, null, 2) + '\n', { flag: 'wx' });
   await ensureDir(sessionDir(root));
   const session = `# Session ${id}\n\n- Created: ${createdAt}\n- Feature: ${feature}\n\n## Summary\n${summary || 'Not provided'}\n\n## Completed\n${done || 'Not provided'}\n\n## Next Steps\n${next || 'Not provided'}\n\n## Blockers\n${blocker}\n\n## Technical Snapshot\nLocal-only snapshot: \`${id}.json\` (stored outside the repository).\n`;
-  await fs.writeFile(path.join(sessionDir(root), `${id}.md`), session, { encoding: 'utf8', flag: 'wx' });
+  const recordPath = path.join(sessionDir(root), `${filename}.md`);
+  await fs.writeFile(recordPath, session, { encoding: 'utf8', flag: 'wx' });
   console.log(`Saved Session ${id} for Feature ${feature}.`);
-  console.log(`Session record: ${path.join(sessionDir(root), `${id}.md`)}`);
+  console.log(`Session record: ${recordPath}`);
   console.log(`Local technical snapshot: ${path.join(localDir, `${id}.json`)}`);
   console.log('Git was not modified.');
 }
@@ -250,7 +252,7 @@ async function doctor() {
   const root = projectRoot(); console.log(`Cross-Agent Continuity ${VERSION}\nNode: ${process.version} (${platform()})\nGlobal directory: ${GLOBAL} (${await exists(GLOBAL) ? 'present' : 'not installed'})\nGit: ${runGit(process.cwd(), ['--version']).stdout || 'not found'}\nDetected agents: ${(await detectAgents()).map(x => x.label).join(', ') || 'none'}\nProject root: ${root}\nProject initialized: ${await exists(path.join(root, '.continuity', 'features', 'INDEX.md')) ? 'yes' : 'no'}`);
 }
 function help() {
-  console.log(`Cross-Agent Continuity ${VERSION}\n\nCommands:\n  install [--agent all|claude-code,github-copilot] [--scope user]\n  init [--project-doc]\n  feature list\n  feature show --id FEATURE_ID\n  feature save --file <draft.md>\n  resume [--feature FEATURE_ID]\n  session save --feature FEATURE_ID --summary "..." [--done "..."] [--next "..."] [--blocker "..."]\n  status\n  recover [--id SESSION_ID]\n  sync status|commit|pull|push\n  doctor\n\nFeature Knowledge and current Development State live together in .continuity/features/<feature-id>.md.\nFeature discovery uses .continuity/features/INDEX.md; only selected Feature files are loaded.\nSession records live in .continuity/sessions/. PROJECT.md is optional. There is no global STATE.md or migration workflow.\nGit operations are manual and never run as a side effect of save.`);
+  console.log(`Cross-Agent Continuity ${VERSION}\n\nCommands:\n  install [--agent all|claude-code,github-copilot] [--scope user]\n  init [--project-doc]\n  feature list\n  feature show --id FEATURE_ID\n  feature save --file <draft.md>\n  resume [--feature FEATURE_ID]\n  session save --feature FEATURE_ID --summary "..." [--jira ABC-123] [--done "..."] [--next "..."] [--blocker "..."]\n  status\n  recover [--id SESSION_ID]\n  sync status|commit|pull|push\n  doctor\n\nFeature Knowledge and completed Development History live in .continuity/features/<feature-id>.md; no continuously maintained Development State is required.\nFeature discovery uses .continuity/features/INDEX.md; only selected Feature files are loaded.\nSession records live in .continuity/sessions/. PROJECT.md is optional. There is no global STATE.md or migration workflow.\nGit operations are manual and never run as a side effect of save.`);
 }
 switch (command) {
   case 'install': await installCommand(); break;

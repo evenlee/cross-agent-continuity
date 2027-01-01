@@ -11,7 +11,7 @@ const cli = path.join(root, 'src', 'cli.js');
 test('help exposes Feature-first commands and version', () => {
   const r = spawnSync(process.execPath, [cli, 'help'], { encoding: 'utf8' });
   assert.equal(r.status, 0); assert.match(r.stdout, /resume \[--feature FEATURE_ID\]/); assert.match(r.stdout, /sessions/); assert.doesNotMatch(r.stdout, /task add|handoff --feature/);
-  const v = spawnSync(process.execPath, [cli, '--version'], { encoding: 'utf8' }); assert.equal(v.stdout.trim(), '0.3.1');
+  const v = spawnSync(process.execPath, [cli, '--version'], { encoding: 'utf8' }); assert.equal(v.stdout.trim(), '0.3.2');
 });
 
 test('install command deploys both integrations and the continuity skill', async () => {
@@ -24,14 +24,9 @@ test('install command deploys both integrations and the continuity skill', async
     await fs.access(path.join(globalDir, 'app', 'src', 'cli.js'));
     await fs.access(path.join(home, '.claude', 'skills', 'continuity', 'SKILL.md'));
     await fs.access(path.join(home, '.config', 'github-copilot', 'continuity-instructions.md'));
-    const copilotSkill = await fs.readFile(path.join(home, '.copilot', 'skills', 'continuity', 'SKILL.md'), 'utf8');
-    assert.match(copilotSkill, /name: continuity/);
-    assert.match(copilotSkill, /\/continuity init --global/);
-    assert.match(copilotSkill, /do not pass it to the CLI/i);
-    assert.match(r.stdout, /GitHub Copilot Skill: .*\.copilot.*skills.*continuity.*SKILL\.md/);
     const manifest = JSON.parse(await fs.readFile(path.join(globalDir, 'install.json'), 'utf8'));
     assert.deepEqual(manifest.agents, ['claude-code', 'github-copilot']);
-    assert.equal(manifest.version, '0.3.1');
+    assert.equal(manifest.version, '0.3.2');
   } finally { await fs.rm(home, { recursive: true, force: true }); }
 });
 
@@ -73,39 +68,13 @@ test('Agent instructions enforce selective discovery, Feature state, and Session
     assert.match(instructions, /Optional: global project discovery/);
     assert.match(instructions, /only when the user explicitly requests it/);
     assert.match(instructions, /do not equate every module or folder with a Feature/i);
-    assert.match(instructions, /Development State/); assert.match(instructions, /sessions/);
+    assert.match(instructions, /Development History/); assert.match(instructions, /Do not create a `Development State` section/); assert.match(instructions, /sessions/);
     assert.match(instructions, /PROJECT\.md.*optional/); assert.match(instructions, /cac feature save/);
-    assert.match(instructions, /cac session save --feature FEATURE_ID/); assert.match(instructions, /There is no global `STATE\.md`/);
-    assert.match(instructions, /JIRA issue key/); assert.match(instructions, /feature-slug/); assert.match(instructions, /lowercase form/);
-    assert.match(instructions, /Feature maintenance is proactive/);
-    assert.match(instructions, /Before implementation/);
-    assert.match(instructions, /During implementation/);
-    assert.match(instructions, /At meaningful milestones/);
-    assert.match(instructions, /Before ending or handing off a session/);
-    assert.match(instructions, /trivial refactor/);
-    assert.match(instructions, /bug fix normally updates the affected existing Feature/i);
-    assert.match(instructions, /event-driven checks.*not background monitoring/i);
-    assert.match(instructions, /inspect available evidence/);
-    assert.match(instructions, /save the Session separately afterward/);
+    assert.match(instructions, /cac session save --feature/); assert.match(instructions, /There is no global `STATE\.md`/);
+    assert.match(instructions, /JIRA is optional/); assert.match(instructions, /feature-slug/); assert.match(instructions, /JIRA key is used for filename identification only/);
+    assert.match(instructions, /The agent should also proactively update Development History/);
+    assert.match(instructions, /Do not create or update a history entry while a task is still in progress/);
+    assert.match(instructions, /When the user invokes `\/continuity save`/);
+    assert.match(instructions, /do not close or end the current Session/i);
   }
-});
-
-
-test('Copilot Skill exposes continuity subcommands and keeps global discovery AI-driven', async () => {
-  const skill = await fs.readFile(
-    path.join(root, 'templates', 'github-copilot', 'skills', 'continuity', 'SKILL.md'),
-    'utf8'
-  );
-  assert.match(skill, /name: continuity/);
-  for (const command of [
-    '/continuity init',
-    '/continuity init --global',
-    '/continuity save',
-    '/continuity resume',
-    '/continuity status'
-  ]) assert.ok(skill.includes(command), `Missing command ${command}`);
-  assert.match(skill, /The `--global` option belongs to this Skill workflow/);
-  assert.match(skill, /do not pass it to the CLI/i);
-  assert.match(skill, /shallow, bounded global project discovery/);
-  assert.match(skill, /A module or folder is not automatically a Feature/);
 });

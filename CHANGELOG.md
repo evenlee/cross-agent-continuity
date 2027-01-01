@@ -1,11 +1,14 @@
 # Changelog
 
-## 0.3.1
+## 0.3.2
 
-- Add a user-level GitHub Copilot Skill at `~/.copilot/skills/continuity/SKILL.md`, exposed as `/continuity` in supported Copilot agent sessions.
-- Add `/continuity init`, `/continuity init --global`, `/continuity save`, `/continuity resume`, and `/continuity status` workflows.
-- Keep global project discovery AI-driven and bounded; the CLI remains responsible for initialization and persistence.
-- Preserve user-customized Copilot instructions and Skills during reinstall.
+- Remove continuously maintained Development State from Feature documents; Sessions now own in-progress work, next steps, and blockers.
+- Add concise Development History entries to Features, updated only when an independent development task is confirmed complete.
+- Make JIRA optional and include a supplied ticket key only in the Session filename, never in Session body or metadata.
+- Add optional `--jira` to `cac session save`; filenames include the ticket key when supplied.
+- Update Claude Code and GitHub Copilot instructions for Feature boundaries, completion-triggered history updates, and `/continuity save` behavior.
+- Remove JIRA ticket arrays from the Feature frontmatter schema.
+
 
 ## 0.3.0
 

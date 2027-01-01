@@ -1,6 +1,6 @@
 {
   "name": "cross-agent-continuity",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Feature-based, local-first continuity for AI coding sessions across agents and developers.",
   "type": "module",
   "bin": {

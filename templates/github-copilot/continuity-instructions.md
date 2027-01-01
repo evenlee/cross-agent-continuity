@@ -4,28 +4,16 @@ When working in a repository containing `.continuity/`, follow this protocol. CA
 
 ## Core principle: Feature is the unit of continuity
 
-A Feature is the unit of development, durable knowledge, current development state, and resumption. A Feature may span multiple folders. Never create a separate `.continuity/` directory inside a subfolder.
+A Feature is the unit of cohesive capability and durable knowledge; Sessions preserve development progress and handoff context. A Feature may span multiple folders. Never create a separate `.continuity/` directory inside a subfolder.
 
 ## Context model
 
 - `.continuity/PROJECT.md` is optional. Reuse canonical project documentation; do not create it unless durable context is missing.
 - `.continuity/features/INDEX.md` is a lightweight global discovery catalog containing IDs, filenames, scope, keywords, status, and relationships—not full knowledge.
-- `.continuity/features/<id>.md` contains both durable Feature Knowledge and the Feature's current Development State.
+- `.continuity/features/<id>.md` contains durable Feature Knowledge and a concise Development History of completed independent tasks.
 - `.continuity/sessions/*.md` are append-only records of individual AI development conversations. They are historical references, not authoritative current state.
 - Technical snapshots are stored outside the repository.
 - There is no global `STATE.md`, no `stream/` directory, and no migration workflow.
-
-## GitHub Copilot command entry point
-
-The user-level CAC Skill is installed at `~/.copilot/skills/continuity/SKILL.md`. In supported GitHub Copilot agent sessions, users can invoke `/continuity` with a subcommand:
-
-- `/continuity init` — lightweight initialization.
-- `/continuity init --global` — initialization plus shallow, bounded global project discovery.
-- `/continuity save` — update the active Feature and save a Session.
-- `/continuity resume` — resume a selected Feature.
-- `/continuity status` — inspect continuity status.
-
-Interpret `--global` as an AI discovery workflow option. Run `cac init` without passing `--global` to the CLI, then perform the bounded discovery described below. Do not use a Prompt File as the Copilot-harness integration; CAC installs an Agent Skill for this purpose.
 
 ## Initialization modes
 
@@ -70,77 +58,94 @@ Before starting or resuming a task:
 
 `cac resume` displays the Index and latest Session reference without loading all Feature documents. Use `cac resume --feature FEATURE_ID` to load one selected Feature and its latest Session.
 
-## Feature identity and JIRA ticket handling
+## Feature Knowledge and Development History
 
-- The Feature ID is a stable slug and the Feature filename is `.continuity/features/<id>.md`.
-- The AI agent generates the slug automatically; users do not need to provide one.
-- If the user provides a clear JIRA issue key (for example `ABC-123`), use its lowercase form (`abc-123`) as the Feature ID when that issue represents a coherent, independently trackable Feature and no existing Feature already owns the work.
-- Do not assume any JIRA project key or prefix. Recognize the actual key supplied by the user.
-- If multiple JIRA issues belong to one Feature, use one primary issue key as the Feature ID and record all known keys in `jira_tickets`. Do not create one Feature per ticket automatically.
-- If a JIRA issue is a subtask, bug, or follow-up within an existing Feature, reuse that Feature ID and add the issue key to `jira_tickets`.
-- Before creating a Feature, inspect the Index and reuse an existing Feature when the task belongs to it. A changed title must not change an established Feature ID.
-- Without a suitable JIRA key, generate a concise lowercase kebab-case slug from the Feature's meaning (for example `payment-refund`). Resolve collisions by checking existing Feature IDs and choosing a distinct stable slug.
+A Feature file stores durable knowledge and a concise history of completed independent development tasks. It is not a live progress tracker.
 
-## Feature Knowledge and Development State
+Keep the existing frontmatter fields `id`, `title`, `status`, `created`, `updated`, `revision`, `scope`, `related_modules`, `related_features`, `keywords`, `dependencies`, `impacts`, and `decisions`. The `status` field describes the Feature lifecycle (`planned`, `active`, `blocked`, `completed`, or `cancelled`); it is not a place to store session progress, next steps, or blockers.
 
-Each Feature file combines long-lived knowledge and current development state. Recommended frontmatter:
+Recommended body structure:
 
-```yaml
----
-id: payment
-title: Payment Processing
-status: active
-scope: ["src/payments/"]
-related_modules: ["src/orders/"]
-related_features: ["order-management"]
-keywords: ["payment", "refund", "transaction", "Shift4"]
-dependencies: ["order-management"]
-impacts: ["Confirmed: refund response updates payment state"]
-decisions: ["Use the existing provider abstraction"]
----
+```markdown
+# Feature: Payment Processing
+
+## Overview
+
+## Knowledge
+### Business Rules
+### Architecture and Implementation
+### Dependencies and Integrations
+### Technical Decisions
+### Constraints and Known Limitations
+
+## Development History
+- 2026-12-31 | ABC-123 | Implemented refund processing with provider validation.
+- 2027-01-02 | Added support for partial refunds.
 ```
 
-Recommended body sections: Overview; Knowledge (Business Rules, Architecture, Dependencies, Decisions, Constraints); Development State (Current Objective, Completed, Next Steps, Blockers, Acceptance Criteria).
+Do not create a `Development State` section. Do not maintain current objective, in-progress work, completed-this-session, next actions, or temporary blockers in the Feature. Session records own development progress and handoff context.
 
-Knowledge is durable. Development State is current and should be rewritten as work progresses, not appended indefinitely. On completion, clear stale next steps and blockers while retaining useful knowledge and verified acceptance criteria. Valid statuses: `planned`, `active`, `blocked`, `completed`, `cancelled`.
+### Feature boundaries and JIRA
 
-The AI agent maintains Feature records and the Index. Reuse existing Features; avoid duplicates. Keep impacts separated into Confirmed, Potential, and Unverified. `cac feature save` validates and atomically persists a Markdown Feature, preserves `created`, increments `revision`, and regenerates the managed Index section.
+- A Feature represents a cohesive capability, not a collection of JIRA tickets.
+- JIRA is optional. Small projects and user-described tasks work normally without JIRA.
+- A JIRA ticket does not automatically create a Feature. Reuse an existing Feature when the work belongs to it; create a new Feature only for a distinct, independently trackable capability or deliverable.
+- Generate a stable lowercase Feature slug from the capability's meaning. Do not automatically use a ticket key as the Feature ID.
+- A Feature may have multiple completed development tasks over time. Do not add a `jira_tickets` frontmatter field; the optional ticket key belongs in the corresponding Development History entry and Session filename.
 
-### Proactive maintenance triggers
+### Development History rules
 
-Feature maintenance is proactive. Do not wait for the user to explicitly request a Feature update.
+- Development History is a compact index of completed independent development tasks, not a daily log, commit log, or Session list.
+- Do not create or update a history entry while a task is still in progress, even if it spans multiple days or Sessions.
+- When an independent task is confirmed complete, add one concise entry using its completion date and final outcome.
+- With JIRA, use `- YYYY-MM-DD | ABC-123 | One-sentence summary.`
+- Without JIRA, use `- YYYY-MM-DD | One-sentence summary.` Do not add placeholders for missing JIRA.
+- If the same task/ticket already has an entry, update that entry rather than adding a duplicate. Do not create one entry per Session.
+- A Feature can remain active after an individual task is complete. Completing a task does not automatically mark the whole Feature completed.
+- Update durable Feature Knowledge when a verified, lasting rule, architecture detail, dependency, impact, or technical decision changes. Do not put temporary progress in Knowledge.
+- Do not claim tests passed unless they were actually run. The history summary should reflect verified results and the final delivered change.
 
-1. **Before implementation:** identify the relevant Feature and reuse it when possible. Create a Feature only for a distinct, independently trackable deliverable.
-2. **During implementation:** update the Feature when scope, related modules, dependencies, impacts, important decisions, progress, blockers, or status materially change. Do not defer known important updates until session end.
-3. **At meaningful milestones:** record completed work and verified test evidence. Do not mark acceptance criteria complete without verification.
-4. **Before ending or handing off a session:** review the work and check whether durable Feature knowledge or the current Development State is missing or stale. Update and persist the Feature first; save the Session separately afterward.
+`cac feature save --file <draft.md>` persists the complete Feature document, preserves its original `created` timestamp, increments `revision`, and regenerates the managed Feature Index.
 
-Avoid updating a Feature for every file edit, trivial refactor, or routine Session save. Keep session-specific handoff details in Session records and durable implementation knowledge plus current state in the Feature. A bug fix normally updates the affected existing Feature; create a separate Feature only when it is a distinct, independently trackable deliverable.
+Update durable Feature Knowledge when implementation confirms a lasting change to business rules, architecture, dependencies, impacts, constraints, or technical decisions. Do not record temporary progress there. Before implementation, identify and reuse the appropriate existing Feature; do not create one merely because a JIRA ticket exists.
 
-These are event-driven checks while the agent is working, not background monitoring. If the agent was not present for a change, inspect available evidence such as diffs, tests, and Git history instead of assuming what changed. Record uncertainty rather than inventing progress or decisions.
+## Session records and save workflow
+
+A Session is an append-only record of one AI development conversation. It stores the work summary, verified completed work, next steps, blockers, and a local technical snapshot. The Feature is not the current progress tracker.
+
+Save a Session when the user asks, at a meaningful handoff/milestone, before context compaction, or before ending a conversation. The agent should generate the fields from verified context; users should not have to compose them.
+
+JIRA is optional and appears only in the Session filename, never in Session body or metadata. Use:
+
+- With JIRA: `<UTC-YYYYMMDDTHHmmssZ>-<feature-slug>-<JIRA-TICKET>-<random-id>.md`
+- Without JIRA: `<UTC-YYYYMMDDTHHmmssZ>-<feature-slug>-<random-id>.md`
+
+Example: `20261231T194530Z-payment-ABC-123-a3f91c2b.md`.
+
+CLI example:
 
 ```bash
-cac feature save --file /absolute/or/project-relative/path/to/draft.md
+cac session save --feature payment --jira ABC-123 --summary "Implemented refund processing" --done "Added refund endpoint and verified unit tests" --next "None" --blocker "None"
 ```
 
-## Session save workflow
+Omit `--jira` when there is no ticket. The JIRA key is used for filename identification only and must not appear in Session content or metadata. Timestamp precision is one second and the random suffix prevents filename collisions.
 
-When the user asks to save, at meaningful milestones, or before ending/compacting a session:
+### `/continuity save` behavior
 
-1. Verify progress from the conversation, relevant diffs, Git status, and tests actually run.
-2. Update the relevant Feature's Development State first, then persist it with `cac feature save`.
-3. Generate Summary, Completed, Next Steps, and Blockers from verified facts.
-4. Save a separate conversation record:
+When the user invokes `/continuity save`:
 
-```bash
-cac session save --feature FEATURE_ID --summary "AI-generated summary" --done "Verified completed work" --next "Next action" --blocker "None or actual blocker"
-```
+1. Save the current Session using the selected Feature and optional JIRA key in the filename.
+2. Determine whether the independent development task is actually complete.
+3. If incomplete or uncertain, do not add or change Development History; save only the Session.
+4. If complete, verify the final outcome from the conversation, relevant code/diff, and tests actually run, then add or update exactly one Development History entry with the completion date, optional JIRA key, and concise final summary.
+5. Update durable Feature Knowledge only if lasting knowledge changed. Do not create or update a Development State section.
+6. Do not close or end the current Session. Saving a Session and updating Feature History are separate actions.
 
-The user should not have to compose these fields. `cac session save` writes an append-only Markdown Session in `.continuity/sessions/` plus a local technical metadata snapshot. The filename is `<UTC-YYYYMMDDTHHmmssZ>-<feature-slug>-<random-id>.md`; timestamp precision is one second and the random suffix prevents same-second collisions. It does not update Feature Knowledge itself. Never invent results or store secrets.
+The agent should also proactively update Development History when it has clear evidence that an independent task has completed, without waiting for the Session to end. It must not infer completion merely because a coding step or one Session ended. If the user explicitly confirms completion, still avoid claiming unverified tests passed.
 
 ## Multi-developer collaboration
 
-Different Features have independent files and can be merged independently. The Index changes only when Feature metadata changes. Multiple developers working on the same Feature share its Development State and resolve normal Git conflicts. Sessions are uniquely named append-only files. Do not introduce per-developer streams or global project state.
+Different Features have independent files and can be merged independently. The Index changes only when Feature metadata changes. Multiple developers working on the same Feature may update the same Feature document and resolve normal Git conflicts. Session files are uniquely named append-only records. Do not introduce per-developer streams or global project state.
 
 ## Safety
 

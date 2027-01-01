@@ -1,12 +1,12 @@
 # Cross-Agent Continuity (CAC)
 
-Cross-Agent Continuity (CAC) is a local-first, model-independent continuity layer for AI coding agents. It preserves durable Feature knowledge and current development state across conversations, agents, and developers.
+Cross-Agent Continuity (CAC) is a local-first, model-independent continuity layer for AI coding agents. It preserves durable Feature knowledge and development history across conversations, agents, and developers.
 
 ## Design principles
 
-- **Feature is the unit of continuity:** one Feature owns its durable knowledge and current Development State.
+- **Feature is the unit of continuity:** one Feature owns durable knowledge and a concise history of completed independent development tasks; Sessions preserve in-progress work.
 - **Discover globally, load selectively:** read a lightweight Feature Index, then load only relevant Feature documents.
-- **Sessions are conversation history:** each AI development conversation can create an append-only Session record; Feature state remains authoritative.
+- **Sessions are conversation history:** each AI development conversation can create an append-only Session record; Feature Knowledge and completed Development History remain authoritative.
 - **AI reasons, CLI persists:** agents maintain knowledge; CAC validates and safely writes Markdown.
 - **Git-native collaboration:** different Feature files can be developed and merged independently.
 - **No global project state:** no required `STATE.md`, no stream directory, and no migration workflow.
@@ -20,8 +20,12 @@ Cross-Agent Continuity (CAC) is a local-first, model-independent continuity laye
 ## Quick start
 
 ```bash
-npm install -g cross-agent-continuity
+# From the downloaded or cloned CAC source directory
+npm install
+npm link
 cac install
+
+# Then initialize a project
 cd /path/to/your/project
 cac init
 ```
@@ -37,29 +41,12 @@ cac feature list
 cac feature show --id FEATURE_ID
 cac feature save --file /path/to/feature-draft.md
 cac resume [--feature FEATURE_ID]
-cac session save --feature FEATURE_ID --summary "..." [--done "..."] [--next "..."] [--blocker "..."]
+cac session save --feature FEATURE_ID --summary "..." [--jira ABC-123] [--done "..."] [--next "..."] [--blocker "..."]
 cac status
 cac recover [--id SESSION_ID]
 cac sync status|commit|pull|push
 cac doctor
 ```
-
-
-## GitHub Copilot slash command
-
-`cac install` deploys the CAC Skill to the current GitHub Copilot user profile at `~/.copilot/skills/continuity/SKILL.md`, in addition to the compatibility instructions file. In supported Copilot agent sessions, invoke it directly from chat:
-
-```text
-/continuity init
-/continuity init --global
-/continuity save
-/continuity resume
-/continuity status
-```
-
-`/continuity init --global` is an AI workflow: the Skill runs `cac init`, then performs a shallow, evidence-based repository discovery and persists only clearly supported Feature records. The `--global` option is interpreted by the Skill, not passed to `cac init`. Prompt-file slash commands are not used because they are limited to VS Code's deprecated Local harness; the Copilot Skill is the intended integration for the Copilot harness.
-
-After upgrading CAC, run `cac install` again and start a fresh Copilot agent session so it discovers the updated Skill.
 
 ## Storage layout
 
@@ -69,32 +56,32 @@ After upgrading CAC, run `cac install` again and start a fresh Copilot agent ses
 ├── config.json
 ├── features/
 │   ├── INDEX.md             # Lightweight global discovery catalog
-│   ├── payment.md           # Durable Knowledge + current Development State
+│   ├── payment.md           # Durable Knowledge + completed Development History
 │   └── authentication.md
 └── sessions/
-    ├── <UTC-timestamp>-<feature-slug>-<random-id>.md
+    ├── <UTC-timestamp>-<feature-slug>[-<JIRA-ticket>]-<random-id>.md
     └── ...
 ```
 
 Local technical metadata snapshots are stored outside the repository under `~/.cross-agent-continuity/local/`.
 
-## Feature Knowledge and Development State
+## Feature Knowledge and Development History
 
-Each Feature Markdown file is the source of truth for both durable knowledge and its current development state. Required frontmatter: `id`, `title`, and `status`. Recommended metadata: `scope`, `related_modules`, `related_features`, `keywords`, `dependencies`, `impacts`, `decisions`, and `jira_tickets`. Array values use JSON-style YAML arrays.
+Each Feature Markdown file stores durable knowledge and a concise Development History of completed independent tasks. Required frontmatter: `id`, `title`, and `status`. Recommended metadata: `scope`, `related_modules`, `related_features`, `keywords`, `dependencies`, `impacts`, and `decisions`. Array values use JSON-style YAML arrays. JIRA is optional and is not stored in Feature frontmatter.
 
 Recommended body sections:
 
 - Overview
 - Knowledge: business rules, architecture, dependencies, decisions, constraints, known limitations
-- Development State: current objective, completed work, next steps, blockers, acceptance criteria
+- Development History: one dated summary per completed independent development task, optionally including its JIRA key
 
-Knowledge is retained; Development State is updated rather than appended indefinitely. Completed Features remain in the Index and can be loaded when future work affects them.
+Do not maintain a live Development State in Feature files. Do not add history entries during ongoing work or routine Session saves. Add or update one concise dated history entry only when an independent development task is complete. Completed Features remain in the Index and can be loaded when future work affects them.
 
 `cac feature save` validates and atomically persists a Feature document, preserves its original `created` timestamp, increments `revision`, and regenerates the managed section of `features/INDEX.md`. The AI agent is responsible for reasoning about and drafting the full document.
 
 ## Feature IDs and JIRA
 
-The AI agent generates Feature slugs automatically. When the user supplies a JIRA issue key such as `ABC-123`, use `abc-123` as the Feature ID only when that issue represents an independently trackable Feature. Related issues can be listed in `jira_tickets` on one Feature; a JIRA ticket is not automatically a separate Feature. CAC does not assume a particular JIRA project key.
+The AI agent generates stable Feature slugs automatically from the capability meaning. JIRA is optional and does not determine Feature identity. A ticket does not automatically create a Feature; reuse an existing Feature when the work belongs to it, and create a new Feature only for an independently trackable capability or deliverable. JIRA keys are recorded in completed Development History entries and optionally in Session filenames, not in Feature frontmatter.
 
 ## Discovery and resumption
 
@@ -105,17 +92,17 @@ Before work, the agent reads only `features/INDEX.md`, matches the task against 
 
 ## Sessions
 
-A Session represents one AI development conversation. At session end or a meaningful milestone, the agent should first update the Feature's Development State and save it with `cac feature save`, then write a Session record:
+A Session represents one AI development conversation. Save it at meaningful milestones, when requested, or before handoff. Feature Development History is updated only when an independent task is confirmed complete; it is not updated for each Session:
 
 ```bash
-cac session save --feature payment --summary "Implemented refund endpoint" --done "Added endpoint and unit tests" --next "Add integration tests" --blocker "None"
+cac session save --feature payment --jira ABC-123 --summary "Implemented refund endpoint" --done "Added endpoint and verified unit tests" --next "None" --blocker "None"
 ```
 
-Sessions are historical references; the latest Feature Development State is authoritative. Session filenames include a UTC timestamp precise to seconds, the Feature slug, and a random suffix, e.g. `20261231T025230Z-payment-refund-a3f91c2b.md`. `cac session save` does not update Feature Knowledge itself.
+Sessions are append-only records of development progress and handoff context. Session filenames include a UTC timestamp precise to seconds, the Feature slug, an optional JIRA key, and a random suffix. With JIRA: `20261231T194530Z-payment-ABC-123-a3f91c2b.md`; without JIRA: `20261231T194530Z-payment-a3f91c2b.md`. The JIRA key appears only in the filename, not in Session content or metadata.
 
 ## Multi-developer collaboration
 
-Different developers working on different Features update different files, minimizing Git conflicts. The Index changes only when Feature discovery metadata changes. Developers working on the same Feature share its Development State and resolve normal Git conflicts. Session files are uniquely named and append-only. No per-developer stream or global project state is needed.
+Different developers working on different Features update different files, minimizing Git conflicts. The Index changes only when Feature discovery metadata changes. Developers working on the same Feature may update its durable Knowledge or completed Development History and resolve normal Git conflicts. Session files are uniquely named and append-only. No per-developer stream or global project state is needed.
 
 ## Safety and limitations
 
