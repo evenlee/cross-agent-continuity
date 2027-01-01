@@ -1,10 +1,25 @@
 {
   "name": "cross-agent-continuity",
-  "version": "0.1.0",
-  "description": "Local-first continuity for AI coding sessions across agents and machines.",
+  "version": "0.3.2",
+  "description": "Feature-based, local-first continuity for AI coding sessions across agents and developers.",
   "type": "module",
-  "bin": { "cross-agent-continuity": "./src/cli.js", "cac": "./src/cli.js" },
-  "engines": { "node": ">=20" },
+  "bin": {
+    "cross-agent-continuity": "./src/cli.js",
+    "cac": "./src/cli.js"
+  },
+  "files": [
+    "src/",
+    "templates/",
+    "protocol/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "license": "MIT",
-  "scripts": { "test": "node --test", "start": "node src/cli.js" }
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/cli.js",
+    "prepublishOnly": "npm test"
+  }
 }

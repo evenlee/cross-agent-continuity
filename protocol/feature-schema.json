@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cross-agent-continuity.dev/schemas/feature-v3.json",
+  "title": "Cross-Agent Continuity Feature Markdown frontmatter",
+  "type": "object",
+  "required": ["id", "title", "status"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
+    "title": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["planned", "active", "blocked", "completed", "cancelled"] },
+    "created": { "type": "string" },
+    "updated": { "type": "string" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "scope": { "type": "array", "items": { "type": "string" } },
+    "related_modules": { "type": "array", "items": { "type": "string" } },
+    "related_features": { "type": "array", "items": { "type": "string" } },
+    "keywords": { "type": "array", "items": { "type": "string" } },
+    "dependencies": { "type": "array", "items": { "type": "string" } },
+    "impacts": { "type": "array", "items": { "type": "string" } },
+    "decisions": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": true
+}
